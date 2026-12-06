@@ -205,6 +205,22 @@ const TIPURI={
  'nat':{l:'Sursă naturală (lac/râu/canal)',h:0},'rez':{l:'Rezervor / bazin',h:0},'put':{l:'Puț / fântână',h:0}
 };
 const isH=s=>!!(TIPURI[s.tip]||TIPURI.h).h;
+// racord: numărul de racorduri de fiecare tip. Text în date: '' = necunoscut, 'fără racord', '2×B + 1×A'
+function racParse(v){
+  const t=String(v??'').trim();if(!t)return null;
+  const n=t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  if(/^(fara|nu are|niciun|nu$|0$|-$)/.test(n))return {A:0,B:0,C:0};
+  const o={A:0,B:0,C:0},U=t.toUpperCase();let any=0;
+  for(const m of U.matchAll(/(\d+)\s*[×X*]?\s*([ABC])(?![A-Z])/g)){o[m[2]]+=+m[1];any=1;}
+  if(!any)for(const m of U.matchAll(/(?:^|[^A-Z])([ABC])(?![A-Z])/g)){o[m[1]]=1;any=1;}
+  return any?o:null;
+}
+function racFmt(o){
+  if(!o)return '';
+  const L=['A','B','C'].filter(k=>o[k]>0).sort((a,b)=>o[b]-o[a]||a.localeCompare(b));
+  return L.length?L.map(k=>o[k]+'×'+k).join(' + '):'fără racord';
+}
+const racLabel=v=>{const f=racFmt(racParse(v));return !f?'Necunoscut':f==='fără racord'?'Fără racord':f;};
 const tipL=s=>(TIPURI[s.tip]||TIPURI.h).l;
 const GLY={
  h:'<svg viewBox="0 0 24 24"><path d="M9 3h6v2h1v3h2v3h-2v8h1v2H7v-2h1v-8H6V8h2V5h1z"/></svg>',
@@ -248,7 +264,7 @@ dq.addEventListener&&dq.addEventListener('change',()=>{
 
 const COL={functional:'var(--ok)',defect:'var(--bad)',neverificat:'var(--unk)'};
 const LBL={functional:'Funcțional',defect:'Defect',neverificat:'Neverificat'};
-const A={map,esc,norm,fmtDate,errBox,TIPURI,isH,tipL,COL,LBL,BOUNDS,pinHash,pick:null,sheetLock:false,onSheet:null,admin:false};
+const A={map,esc,norm,fmtDate,errBox,TIPURI,isH,tipL,racParse,racFmt,racLabel,COL,LBL,BOUNDS,pinHash,pick:null,sheetLock:false,onSheet:null,admin:false};
 window.HydroTM=A;
 
 // ---------- date ----------
@@ -326,7 +342,7 @@ function openSheet(h){
   const prev=selected;selected=h;if(prev)refreshPin(prev);refreshPin(h);
   const ll=h.lat.toFixed(6)+','+h.lng.toFixed(6);
   const H=isH(h);
-  const rows=H?`<dt>Tip</dt><dd>${esc(tipL(h))}</dd><dt>Racord</dt><dd>${esc(h.racord||'—')}</dd>`
+  const rows=H?`<dt>Tip</dt><dd>${esc(tipL(h))}</dd><dt>Racord</dt><dd>${esc(racLabel(h.racord))}</dd>`
               :`<dt>Tip</dt><dd>${esc(tipL(h))}</dd><dt>Acces autospecială</dt><dd>${h.acces===true?'Da':h.acces===false?'Nu':'—'}</dd>`;
   sheet.innerHTML=`<div class="grab"></div>
   <div class="sh-head"><div><h2>${esc(h.id)}${h.aprox?'<span class="qbig" title="Locație aproximativă">?</span>':''}</h2>

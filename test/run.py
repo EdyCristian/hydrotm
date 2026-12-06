@@ -85,7 +85,7 @@ try:
     d=pg.evaluate('HydroTM.getData().surse')
     t3=[s for s in d if s['adresa']=='Str. Test 3'][0]; print('   stereo ->',t3['lat'],t3['lng'])
     ok(abs(t3['lat']-45.7537)<0.0002 and abs(t3['lng']-21.2257)<0.0002,'conversie Stereo 70 corectă (< ~20 m)')
-    t2=[s for s in d if s['adresa']=='Str. Test 2'][0]; ok(abs(t2['lat']-(45+45/60+20.5/3600))<1e-5 and t2['stare']=='defect' and t2['aprox'] and t2['tip']=='h-sup' and t2['racord']=='C','rând GMS: coordonate, stare, aprox, tip, racord')
+    t2=[s for s in d if s['adresa']=='Str. Test 2'][0]; ok(abs(t2['lat']-(45+45/60+20.5/3600))<1e-5 and t2['stare']=='defect' and t2['aprox'] and t2['tip']=='h-sup' and t2['racord']=='1×C','rând GMS: coordonate, stare, aprox, tip, racord')
     t4=[s for s in d if s['adresa']=='Str. Test 4'][0]; ok(t4['lat']==45.76 and t4['stare']=='neverificat','rând inversat corectat; stare necunoscută → neverificat')
     lac=[s for s in d if s['adresa']=='Lac de test'][0]; ok(lac['tip']=='nat' and lac['id'].startswith('GIR-'),f'lac → sursă naturală, ID {lac["id"]}')
     ok(pg.evaluate('HydroTM.byId("TM-0001").stare')=='defect','TM-0001 actualizat după ID')

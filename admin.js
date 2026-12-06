@@ -19,7 +19,7 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
 /* HydroTM — modul de administrare (doar Edy). Se încarcă după PIN. */
 (function () {
 'use strict';
-const A = window.HydroTM, { map, esc, norm, fmtDate, TIPURI, isH, tipL, LBL, BOUNDS } = A;
+const A = window.HydroTM, { map, esc, norm, fmtDate, TIPURI, isH, tipL, LBL, BOUNDS, racParse, racFmt } = A;
 const sheet = A.sheet;
 const clone = o => JSON.parse(JSON.stringify(o));
 const pad = n => String(n).padStart(2, '0');
@@ -49,7 +49,7 @@ function commit() { DIRTY++; A.setData(W); save(); updBar(); }
 
 // ---------- câmpuri, diferențe ----------
 const FL = { tip: 'tip', localitate: 'localitate', adresa: 'adresă', stare: 'stare', racord: 'racord', acces: 'acces autospecială', aprox: 'locație aproximativă', obs: 'observații', poze: 'poze' };
-const fv = (f, v, s) => f === 'stare' ? (LBL[v] || v || '').toLowerCase() : f === 'tip' ? (TIPURI[v] || TIPURI.h).l : f === 'aprox' ? (v ? 'da' : 'nu') : f === 'acces' ? (v === true ? 'da' : v === false ? 'nu' : '—') : f === 'poze' ? (v || []).join(', ') : str(v);
+const fv = (f, v, s) => f === 'racord' ? racFmt(racParse(v)) : f === 'stare' ? (LBL[v] || v || '').toLowerCase() : f === 'tip' ? (TIPURI[v] || TIPURI.h).l : f === 'aprox' ? (v ? 'da' : 'nu') : f === 'acces' ? (v === true ? 'da' : v === false ? 'nu' : '—') : f === 'poze' ? (v || []).join(', ') : str(v);
 const dist = (a, b) => { const R = 6371000, r = Math.PI / 180, x = (b.lng - a.lng) * r * Math.cos((a.lat + b.lat) / 2 * r), y = (b.lat - a.lat) * r; return Math.sqrt(x * x + y * y) * R; };
 function diff(a, b) {
   const ch = [];
@@ -90,6 +90,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .af .chk{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--ink);margin-top:14px}
 .af .chk input{width:22px;height:22px;margin:0;flex:none}
 .af .ll{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.af .ll3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
 .hint{font-size:13px;color:var(--muted);margin:8px 0 0}
 .sug{margin-top:4px;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;max-height:260px;overflow-y:auto}
 .sug button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font-size:15px;padding:10px 12px;min-height:48px;cursor:pointer}
@@ -269,7 +270,7 @@ function openForm(h, ll) {
   const isNew = !h;
   const s = h ? clone(h) : { id: '', localitate: lastLoc, adresa: '', lat: +ll.lat.toFixed(6), lng: +ll.lng.toFixed(6), tip: 'h-sub', racord: '', stare: 'neverificat', aprox: false, acces: null, obs: '', poze: [] };
   const opt = (v, l, cur) => `<option value="${esc(v)}"${String(cur) === String(v) ? ' selected' : ''}>${esc(l)}</option>`;
-  const rac = ['', 'A', 'B', 'C']; if (s.racord && !rac.includes(s.racord)) rac.push(s.racord);
+  const rc = racParse(s.racord), racSel = k => `<select name="rac${k}">${opt('', '—', rc ? String(rc[k]) : '')}${[0, 1, 2, 3].map(n => opt(String(n), String(n), rc ? String(rc[k]) : '')).join('')}</select>`;
   const locs = [...new Set([...A.streetLocs(), ...locCanon().values()])].sort((a, b) => a.localeCompare(b, 'ro'));
   if (s.localitate && !locs.includes(s.localitate)) locs.push(s.localitate);
   const pa = parseAddr(s.adresa, s.localitate);
@@ -288,7 +289,8 @@ function openForm(h, ll) {
     <div class="ll"><label>Număr<input name="nr" value="${esc(picked ? pa.nr : manNr)}" placeholder="ex. 12A" maxlength="12" autocomplete="off"></label>
       <label>Stare<select name="stare">${['functional', 'defect', 'neverificat'].map(k => opt(k, LBL[k], s.stare)).join('')}</select></label></div>
     <p class="hint"><button type="button" class="lnk" data-man>Strada nu e în listă?</button></p>
-    <label data-h>Racord<select name="racord">${rac.map(v => opt(v, v || '—', s.racord)).join('')}</select></label>
+    <div data-h><div class="ll3"><label>Racord A${racSel('A')}</label><label>Racord B${racSel('B')}</label><label>Racord C${racSel('C')}</label></div>
+      <p class="hint">Numărul de racorduri de fiecare tip. Toate „—” = necunoscut; toate 0 = fără racord.</p></div>
     <label data-s>Acces autospecială<select name="acces">${opt('', '—', s.acces == null ? '' : 'x')}${opt('da', 'Da', s.acces === true ? 'da' : '')}${opt('nu', 'Nu', s.acces === false ? 'nu' : '')}</select></label>
     <label class="chk"><input type="checkbox" name="aprox"${s.aprox ? ' checked' : ''}> Locație aproximativă</label>
     <label class="chk"><input type="checkbox" name="foto"${fotos.length ? ' checked' : ''}> Fotografie</label>
@@ -384,7 +386,7 @@ function openForm(h, ll) {
     const tip = f.tip.value, H = !!(TIPURI[tip] || TIPURI.h).h;
     const n = Object.assign({}, s, {
       tip, localitate: loc, adresa, stare: f.stare.value,
-      racord: H ? f.racord.value : '', acces: H ? null : (f.acces.value === 'da' ? true : f.acces.value === 'nu' ? false : null),
+      racord: H ? racForm(f) : '', acces: H ? null : (f.acces.value === 'da' ? true : f.acces.value === 'nu' ? false : null),
       aprox: f.aprox.checked, obs: str(f.obs.value), lat: +p.lat.toFixed(6), lng: +p.lng.toFixed(6)
     });
     if (isNew) n.id = genId(loc, W.surse);
@@ -412,6 +414,12 @@ function openForm(h, ll) {
     closePanel(); commit();
     const h2 = A.byId(n.id); if (h2) A.openSheet(h2);
   };
+}
+
+function racForm(f) {
+  const v = ['A', 'B', 'C'].map(k => f['rac' + k].value);
+  if (v.every(x => x === '')) return '';
+  return racFmt({ A: +v[0] || 0, B: +v[1] || 0, C: +v[2] || 0 });
 }
 
 function del(id) {
@@ -502,11 +510,13 @@ function download(name, data, type) {
 }
 const TIP_X = { 'h-sub': 'Hidrant subteran', 'h-sup': 'Hidrant suprateran', h: 'Hidrant', nat: 'Sursă naturală', rez: 'Rezervor/bazin', put: 'Puț/fântână' };
 function exportExcel() {
-  const rows = [['ID', 'Localitate', 'Adresă', 'Latitudine', 'Longitudine', 'Tip', 'Racord', 'Stare', 'Locație aproximativă', 'Acces autospecială', 'Observații', 'Poze']];
-  for (const s of [...W.surse].sort((a, b) => a.id.localeCompare(b.id, 'ro', { numeric: true })))
-    rows.push([s.id, s.localitate, s.adresa, s.lat, s.lng, TIP_X[s.tip] || 'Hidrant', s.racord || '', (LBL[s.stare] || 'Neverificat').toLowerCase(), s.aprox ? 'da' : '', isH(s) ? '' : (s.acces === true ? 'da' : s.acces === false ? 'nu' : ''), s.obs || '', (s.poze || []).join(', ')]);
+  const rows = [['ID', 'Localitate', 'Adresă', 'Latitudine', 'Longitudine', 'Tip', 'Racord A', 'Racord B', 'Racord C', 'Stare', 'Locație aproximativă', 'Acces autospecială', 'Observații', 'Poze']];
+  for (const s of [...W.surse].sort((a, b) => a.id.localeCompare(b.id, 'ro', { numeric: true }))) {
+    const rc = isH(s) ? racParse(s.racord) : null;
+    rows.push([s.id, s.localitate, s.adresa, s.lat, s.lng, TIP_X[s.tip] || 'Hidrant', rc ? rc.A : '', rc ? rc.B : '', rc ? rc.C : '', (LBL[s.stare] || 'Neverificat').toLowerCase(), s.aprox ? 'da' : '', isH(s) ? '' : (s.acces === true ? 'da' : s.acces === false ? 'nu' : ''), s.obs || '', (s.poze || []).join(', ')]);
+  }
   const ws = XLSX.utils.aoa_to_sheet(rows);
-  ws['!cols'] = [10, 14, 34, 11, 11, 18, 8, 12, 10, 10, 40, 20].map(w => ({ wch: w }));
+  ws['!cols'] = [10, 14, 34, 11, 11, 18, 9, 9, 9, 12, 10, 10, 40, 20].map(w => ({ wch: w }));
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Surse de apă');
   XLSX.writeFile(wb, 'HydroTM-surse-' + today() + '.xlsx');
 }
@@ -601,6 +611,9 @@ async function readFile(file) {
 const COLS = [
   ['aprox', h => /aprox/.test(h)],
   ['acces', h => /acces/.test(h)],
+  ['racA', h => /^(racord|racorduri|nr racord|numar racord)\s*(tip\s*)?a$/.test(h)],
+  ['racB', h => /^(racord|racorduri|nr racord|numar racord)\s*(tip\s*)?b$/.test(h)],
+  ['racC', h => /^(racord|racorduri|nr racord|numar racord)\s*(tip\s*)?c$/.test(h)],
   ['racord', h => /racord/.test(h)],
   ['id', h => /^(id|cod|indicativ|id hidrant|cod hidrant|nr hidrant|numar hidrant|id sursa|cod sursa)$/.test(h)],
   ['localitate', h => /^(localitate|localitatea|oras|orasul|comuna|loc|uat)$/.test(h)],
@@ -613,7 +626,7 @@ const COLS = [
   ['poze', h => /^(poze|poza|foto|fotografi|imagin)/.test(h)],
   ['adresa', h => /^(adresa|strada|amplasament|locatie|locatia|loc amplasare)/.test(h)]
 ];
-const HN = { id: 'ID', localitate: 'Localitate', adresa: 'Adresă', lat: 'Latitudine', lng: 'Longitudine', coord: 'Coordonate', tip: 'Tip', racord: 'Racord', stare: 'Stare', aprox: 'Locație aproximativă', acces: 'Acces autospecială', obs: 'Observații', poze: 'Poze' };
+const HN = { id: 'ID', localitate: 'Localitate', adresa: 'Adresă', lat: 'Latitudine', lng: 'Longitudine', coord: 'Coordonate', tip: 'Tip', racord: 'Racord', racA: 'Racord A', racB: 'Racord B', racC: 'Racord C', stare: 'Stare', aprox: 'Locație aproximativă', acces: 'Acces autospecială', obs: 'Observații', poze: 'Poze' };
 const hnorm = h => norm(h).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 
 function normTip(v) {
@@ -639,7 +652,8 @@ function normBool(v) {
   if (/^(nu|0|false|no|n|exact|exacta)\b/.test(n)) return false;
   return null;
 }
-const normRacord = v => [...new Set([...str(v).toUpperCase().matchAll(/(?:^|[^A-Z])([ABC])(?![A-Z])/g)].map(m => m[1]))].sort().join('/');
+const normRacord = v => racFmt(racParse(v));
+const racNum = v => { if (typeof v === 'number') return isFinite(v) ? Math.max(0, Math.round(v)) : null; const t = str(v); if (!t) return null; if (/^\d+$/.test(t)) return +t; return /^(x|da|✓)$/i.test(t) ? 1 : /^(nu|-|—)$/i.test(t) ? 0 : null; };
 
 // coordonate: zecimale, grade-minute-secunde, Stereo 70
 function nums(v) {
@@ -676,93 +690,120 @@ function toLL(a, b) {
   return { lat: a, lng: b, how: 'dec' };
 }
 
-function findSheet(wb) {
+// foile de importat: toate cele cu coordonate (ex. D1 și D2); fără coordonate, doar cea mai bună (ex. actualizare de stări după ID)
+function sheetHdr(ws) {
+  const rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '', blankrows: true });
   let best = null;
-  for (const sn of wb.SheetNames) {
-    const ws = wb.Sheets[sn]; if (!ws || !ws['!ref']) continue;
-    const rg = XLSX.utils.decode_range(ws['!ref']);
-    const rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '', blankrows: true });
-    for (let i = 0; i < Math.min(rows.length, 15); i++) {
-      const map = {}, ign = [];
-      rows[i].forEach((h, j) => {
-        const hn = hnorm(h); if (!hn) return;
-        const c = COLS.find(([k, t]) => map[k] == null && t(hn));
-        if (c) map[c[0]] = j; else ign.push(str(h));
-      });
-      const score = Object.keys(map).length;
-      const usable = (map.lat != null && map.lng != null) || map.coord != null || map.id != null;
-      if (score >= 2 && usable && (!best || score > best.score)) best = { sn, ws, rg, rows, hdr: i, map, ign, score };
-    }
+  for (let i = 0; i < Math.min(rows.length, 15); i++) {
+    const map = {}, ign = [];
+    rows[i].forEach((h, j) => {
+      const hn = hnorm(h); if (!hn) return;
+      const c = COLS.find(([k, t]) => map[k] == null && t(hn));
+      if (c) map[c[0]] = j; else ign.push(str(h));
+    });
+    const score = Object.keys(map).length;
+    if (!best || score > best.score) best = { rows, hdr: i, map, ign, score };
   }
   return best;
 }
+function findSheets(wb) {
+  const all = [];
+  for (const sn of wb.SheetNames) {
+    const ws = wb.Sheets[sn]; if (!ws || !ws['!ref']) continue;
+    const h = sheetHdr(ws); if (!h || h.score < 2) continue;
+    const M = h.map, coords = (M.lat != null && M.lng != null) || M.coord != null;
+    all.push(Object.assign(h, { sn, ws, rg: XLSX.utils.decode_range(ws['!ref']), coords, usable: coords || M.id != null }));
+  }
+  let use = all.filter(x => x.coords);
+  if (!use.length) { const b = all.filter(x => x.usable).sort((x, y) => y.score - x.score)[0]; use = b ? [b] : []; }
+  return { use, skip: wb.SheetNames.filter(n => !use.some(x => x.sn === n)) };
+}
 
 function analyze(o) {
-  const fs = findSheet(o.wb);
-  if (!fs) return { fail: 'Nu am găsit un tabel cu coloane recunoscute (de ex. ID, Adresă, Latitudine, Longitudine).' };
+  const FS = findSheets(o.wb);
+  if (!FS.use.length) return { fail: 'Nu am găsit un tabel cu coloane recunoscute (de ex. ID, Adresă, Latitudine, Longitudine).' };
+  const multi = FS.use.length > 1;
   const base = o.clear ? [] : W.surse, byId = new Map(base.map(s => [s.id, s]));
   const canon = locCanon();
-  const M = fs.map, g = (row, k) => M[k] != null ? row[M[k]] : '';
-  const r = { name: o.name, sheet: fs.sn, wb: o.wb, ws: fs.ws, rg: fs.rg, hdrRow: fs.rg.s.r + fs.hdr, idCol: M.id != null ? fs.rg.s.c + M.id : null,
-    cols: Object.keys(M).sort((a, b) => M[a] - M[b]).map(k => HN[k]), ign: fs.ign, clear: o.clear, baseN: W.surse.length,
-    nou: [], upd: [], same: 0, err: [], warn: [], unk: [], gen: [], stereo: 0, gms: 0, swap: 0, noState: 0 };
-  // pas 1: ID-urile din fișier
+  const cols = [], ign = [];
+  for (const fs of FS.use) {
+    for (const k of Object.keys(fs.map).sort((a, b) => fs.map[a] - fs.map[b])) if (!cols.includes(HN[k])) cols.push(HN[k]);
+    for (const x of fs.ign) if (!ign.includes(x)) ign.push(x);
+  }
+  const r = { name: o.name, sheets: FS.use.map(x => x.sn), skip: FS.skip, wb: o.wb, cols, ign, clear: o.clear, baseN: W.surse.length,
+    nou: [], upd: [], same: 0, err: [], warn: [], unk: [], gen: [], stereo: 0, gms: 0, swap: 0, noState: 0, perSheet: {} };
+  // pas 1: ID-urile din toate foile
   const reserved = new Set();
-  for (let i = fs.hdr + 1; i < fs.rows.length; i++) { const id = normId(g(fs.rows[i], 'id')); if (id) reserved.add(id); }
+  for (const fs of FS.use) { const M = fs.map; if (M.id == null) continue; for (let i = fs.hdr + 1; i < fs.rows.length; i++) { const id = normId((fs.rows[i] || [])[M.id]); if (id) reserved.add(id); } }
   const seen = new Map(), added = [];
-  for (let i = fs.hdr + 1; i < fs.rows.length; i++) {
-    const row = fs.rows[i]; if (!row || row.every(v => str(v) === '')) continue;
-    const rn = fs.rg.s.r + i + 1, row0 = fs.rg.s.r + i;
-    let id = normId(g(row, 'id'));
-    if (id && seen.has(id)) { r.err.push(`Rândul ${rn}: ID ${id} apare de două ori (prima dată la rândul ${seen.get(id)})`); continue; }
-    if (id) seen.set(id, rn);
-    const old = id ? byId.get(id) : null;
-    // câmpuri
-    const f = {}, W2 = m => r.warn.push(`Rândul ${rn}${id ? ' (' + id + ')' : ''}: ${m}`);
-    const loc = str(g(row, 'localitate')); if (loc) f.localitate = canon.get(norm(loc)) || loc;
-    const adr = str(g(row, 'adresa')); if (adr) f.adresa = adr;
-    if (adr && A.streets().length > 40) { const pa = parseAddr(adr, f.localitate || (old && old.localitate) || 'Timișoara'); if (!pa.s) W2(`strada „${adr}” nu e găsită în lista de străzi`); }
-    const t = normTip(g(row, 'tip')); if (t) { f.tip = t.v; if (!t.ok) W2(`tip necunoscut „${str(g(row, 'tip'))}” → hidrant`); }
-    const sv = g(row, 'stare'), st = normStare(sv);
-    if (st) { f.stare = st.v; if (!st.ok) r.unk.push(`Rândul ${rn}${id ? ' (' + id + ')' : ''}: „${str(sv)}”`); } else if (!old) r.noState++;
-    if (M.racord != null && str(g(row, 'racord'))) f.racord = normRacord(g(row, 'racord'));
-    const ap = normBool(g(row, 'aprox')); if (ap != null) f.aprox = ap;
-    const ac = normBool(g(row, 'acces')); if (ac != null) f.acces = ac;
-    const ob = str(g(row, 'obs')); if (ob) f.obs = ob;
-    const pz = str(g(row, 'poze')); if (pz) f.poze = pz.split(/[,;\n]+/).map(str).filter(Boolean);
-    // coordonate
-    let ll = null, hasC = false;
-    if (M.lat != null || M.lng != null) {
-      const a = oneVal(g(row, 'lat')), b = oneVal(g(row, 'lng'));
-      hasC = !!(str(g(row, 'lat')) || str(g(row, 'lng')));
-      if (a && b) { ll = toLL(a.x, b.x); if (ll && (a.gms || b.gms)) ll.gms = 1; }
+  for (const fs of FS.use) {
+    const M = fs.map, g = (row, k) => M[k] != null ? row[M[k]] : '';
+    const idCol = M.id != null ? fs.rg.s.c + M.id : null, hdrRow = fs.rg.s.r + fs.hdr;
+    let cnt = 0;
+    for (let i = fs.hdr + 1; i < fs.rows.length; i++) {
+      const row = fs.rows[i]; if (!row || row.every(v => str(v) === '')) continue;
+      const rn = fs.rg.s.r + i + 1, row0 = fs.rg.s.r + i;
+      const RN = (multi ? fs.sn + ', rândul ' : 'Rândul ') + rn;
+      let id = normId(g(row, 'id'));
+      const L = RN + (id ? ' (' + id + ')' : '');
+      if (id && seen.has(id)) { r.err.push(`${RN}: ID ${id} apare de două ori (prima dată la ${seen.get(id)})`); continue; }
+      if (id) seen.set(id, multi ? fs.sn + ', rândul ' + rn : 'rândul ' + rn);
+      const old = id ? byId.get(id) : null;
+      // câmpuri
+      const f = {}, W2 = m => r.warn.push(`${L}: ${m}`);
+      const loc = str(g(row, 'localitate')); if (loc) f.localitate = canon.get(norm(loc)) || loc;
+      const adr = str(g(row, 'adresa')); if (adr) f.adresa = adr;
+      if (adr && A.streets().length > 40) { const pa = parseAddr(adr, f.localitate || (old && old.localitate) || 'Timișoara'); if (!pa.s) W2(`strada „${adr}” nu e găsită în lista de străzi`); }
+      const t = normTip(g(row, 'tip')); if (t) { f.tip = t.v; if (!t.ok) W2(`tip necunoscut „${str(g(row, 'tip'))}” → hidrant`); }
+      const sv = g(row, 'stare'), st = normStare(sv);
+      if (st) { f.stare = st.v; if (!st.ok) r.unk.push(`${L}: „${str(sv)}”`); } else if (!old) r.noState++;
+      // racord: trei coloane cu numărul de racorduri (A, B, C) sau o singură coloană text
+      if (M.racA != null || M.racB != null || M.racC != null) {
+        const n = ['racA', 'racB', 'racC'].map(k => M[k] != null ? racNum(g(row, k)) : null);
+        const bad = ['racA', 'racB', 'racC'].filter((k, j) => M[k] != null && n[j] == null && str(g(row, k)));
+        if (bad.length) W2(`racord nerecunoscut: ${bad.map(k => HN[k] + ' = „' + str(g(row, k)) + '”').join(', ')}`);
+        if (n.some(x => x != null)) f.racord = racFmt({ A: n[0] || 0, B: n[1] || 0, C: n[2] || 0 });
+      } else if (M.racord != null && str(g(row, 'racord'))) f.racord = normRacord(g(row, 'racord'));
+      const ap = normBool(g(row, 'aprox')); if (ap != null) f.aprox = ap;
+      const ac = normBool(g(row, 'acces')); if (ac != null) f.acces = ac;
+      const ob = str(g(row, 'obs')); if (ob) f.obs = ob;
+      const pz = str(g(row, 'poze')); if (pz) f.poze = pz.split(/[,;\n]+/).map(str).filter(Boolean);
+      // coordonate
+      let ll = null, hasC = false;
+      if (M.lat != null || M.lng != null) {
+        const a = oneVal(g(row, 'lat')), b = oneVal(g(row, 'lng'));
+        hasC = !!(str(g(row, 'lat')) || str(g(row, 'lng')));
+        if (a && b) { ll = toLL(a.x, b.x); if (ll && (a.gms || b.gms)) ll.gms = 1; }
+      }
+      if (!ll && M.coord != null && str(g(row, 'coord'))) {
+        hasC = true; const p = pairVal(g(row, 'coord'));
+        if (p) { ll = toLL(p.a, p.b); if (ll && p.gms) ll.gms = 1; }
+      }
+      if (ll && !inB(ll)) { const m = `coordonate în afara zonei hărții (${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)})`; ll = null; if (!old) { r.err.push(`${L}: ${m}`); continue; } W2(m + ', păstrate cele vechi'); }
+      else if (!ll && hasC) { if (!old) { r.err.push(`${L}: coordonate nerecunoscute`); continue; } W2('coordonate nerecunoscute, păstrate cele vechi'); }
+      else if (!ll && !old) { r.err.push(`${L}: lipsesc coordonatele${adr ? ' — ' + adr : ''}`); continue; }
+      if (ll) {
+        f.lat = +ll.lat.toFixed(6); f.lng = +ll.lng.toFixed(6);
+        if (ll.how === 'stereo') r.stereo++; else if (ll.gms) r.gms++;
+        if (ll.swap) { r.swap++; W2('latitudine și longitudine inversate, corectate'); }
+      }
+      cnt++;
+      if (old) {
+        const n = Object.assign(clone(old), f);
+        if (!isH(n)) n.racord = '';
+        const ch = diff(old, n);
+        if (ch.length) r.upd.push({ n, ch }); else r.same++;
+      } else {
+        const n = Object.assign({ id, localitate: 'Timișoara', adresa: '', tip: 'h', racord: '', stare: 'neverificat', aprox: false, acces: null, obs: '', poze: [] }, f);
+        if (!f.localitate) W2('fără localitate, considerat Timișoara');
+        if (!isH(n)) n.racord = ''; else n.acces = null;
+        if (!id) { n.id = genId(n.localitate, base, [...reserved, ...added.map(x => x.id)]); r.gen.push({ ws: fs.ws, idCol, hdrRow, row0, id: n.id }); }
+        const near = [...base, ...added].find(s => dist(s, n) < 3);
+        if (near) W2(`la mai puțin de 3 m de ${near.id}: posibil duplicat`);
+        added.push(n); r.nou.push(n);
+      }
     }
-    if (!ll && M.coord != null && str(g(row, 'coord'))) {
-      hasC = true; const p = pairVal(g(row, 'coord'));
-      if (p) { ll = toLL(p.a, p.b); if (ll && p.gms) ll.gms = 1; }
-    }
-    if (ll && !inB(ll)) { const m = `coordonate în afara zonei hărții (${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)})`; ll = null; if (!old) { r.err.push(`Rândul ${rn}${id ? ' (' + id + ')' : ''}: ${m}`); continue; } W2(m + ', păstrate cele vechi'); }
-    else if (!ll && hasC) { if (!old) { r.err.push(`Rândul ${rn}${id ? ' (' + id + ')' : ''}: coordonate nerecunoscute`); continue; } W2('coordonate nerecunoscute, păstrate cele vechi'); }
-    else if (!ll && !old) { r.err.push(`Rândul ${rn}${id ? ' (' + id + ')' : ''}: lipsesc coordonatele`); continue; }
-    if (ll) {
-      f.lat = +ll.lat.toFixed(6); f.lng = +ll.lng.toFixed(6);
-      if (ll.how === 'stereo') r.stereo++; else if (ll.gms) r.gms++;
-      if (ll.swap) { r.swap++; W2('latitudine și longitudine inversate, corectate'); }
-    }
-    if (old) {
-      const n = Object.assign(clone(old), f);
-      if (!isH(n)) n.racord = '';
-      const ch = diff(old, n);
-      if (ch.length) r.upd.push({ n, ch }); else r.same++;
-    } else {
-      const n = Object.assign({ id, localitate: 'Timișoara', adresa: '', tip: 'h', racord: '', stare: 'neverificat', aprox: false, acces: null, obs: '', poze: [] }, f);
-      if (!f.localitate) W2('fără localitate, considerat Timișoara');
-      if (!isH(n)) n.racord = ''; else n.acces = null;
-      if (!id) { n.id = genId(n.localitate, base, [...reserved, ...added.map(x => x.id)]); r.gen.push({ row0, id: n.id }); }
-      const near = [...base, ...added].find(s => dist(s, n) < 3);
-      if (near) W2(`la mai puțin de 3 m de ${near.id}: posibil duplicat`);
-      added.push(n); r.nou.push(n);
-    }
+    r.perSheet[fs.sn] = cnt;
   }
   return r;
 }
@@ -774,9 +815,10 @@ function showReport(o) {
   const det = (t, a, open) => a.length ? `<details${open ? ' open' : ''}><summary>${t} (${a.length})</summary><ul>${li(a.slice(0, 1000))}</ul></details>` : '';
   const updL = r.upd.map(u => `${u.n.id}: ${chTxt(u.ch)}`);
   const newL = r.nou.map(n => `${n.id}: ${tipL(n)}, ${n.adresa || 'fără adresă'}, ${n.localitate}, ${(LBL[n.stare] || '').toLowerCase()}`);
-  panel(head('Import Excel', `${esc(r.name)} · foaia „${esc(r.sheet)}”`) + `<div class="rep">
+  const fo = r.sheets.length > 1 ? 'foile ' + r.sheets.map(n => `„${esc(n)}” (${r.perSheet[n]})`).join(', ') : `foaia „${esc(r.sheets[0])}”`;
+  panel(head('Import Excel', `${esc(r.name)} · ${fo}`) + `<div class="rep">
    <div class="stats"><div><b>${r.nou.length}</b><small>noi</small></div><div><b>${r.upd.length}</b><small>actualizate</small></div><div><b>${r.same}</b><small>neschimbate</small></div><div class="e"><b>${r.err.length}</b><small>cu erori</small></div></div>
-   <p><b>Coloane recunoscute:</b> ${esc(r.cols.join(', '))}${r.ign.length ? `<br><b>Ignorate:</b> ${esc(r.ign.join(', '))}` : ''}</p>
+   <p><b>Coloane recunoscute:</b> ${esc(r.cols.join(', '))}${r.ign.length ? `<br><b>Coloane ignorate:</b> ${esc(r.ign.join(', '))}` : ''}${r.skip.length ? `<br><b>Foi neimportate:</b> ${esc(r.skip.join(', '))}` : ''}</p>
    ${r.gen.length ? `<p><b>ID-uri generate:</b> ${r.gen.length}. După import primești Excelul completat cu ele.</p>` : ''}
    ${r.stereo ? `<p>Coordonate Stereo 70 convertite: <b>${r.stereo}</b></p>` : ''}
    ${r.gms ? `<p>Coordonate în grade-minute-secunde convertite: <b>${r.gms}</b></p>` : ''}
@@ -810,10 +852,14 @@ function applyImport(r, newL, updL) {
 }
 
 function fillIds(r) {
-  const ws = r.ws, U = XLSX.utils; let c = r.idCol;
-  if (c == null) { c = r.rg.e.c + 1; ws[U.encode_cell({ r: r.hdrRow, c })] = { t: 's', v: 'ID' }; }
-  for (const { row0, id } of r.gen) ws[U.encode_cell({ r: row0, c })] = { t: 's', v: id };
-  const rg = U.decode_range(ws['!ref']); rg.e.c = Math.max(rg.e.c, c); ws['!ref'] = U.encode_range(rg);
+  const U = XLSX.utils, byWs = new Map();
+  for (const x of r.gen) { if (!byWs.has(x.ws)) byWs.set(x.ws, []); byWs.get(x.ws).push(x); }
+  for (const [ws, L] of byWs) {
+    let c = L[0].idCol; const rg = U.decode_range(ws['!ref']);
+    if (c == null) { c = rg.e.c + 1; ws[U.encode_cell({ r: L[0].hdrRow, c })] = { t: 's', v: 'ID' }; }
+    for (const { row0, id } of L) ws[U.encode_cell({ r: row0, c })] = { t: 's', v: id };
+    rg.e.c = Math.max(rg.e.c, c); ws['!ref'] = U.encode_range(rg);
+  }
   XLSX.writeFile(r.wb, r.name.replace(/\.[^.]+$/, '') + '-cu-ID.xlsx');
 }
 

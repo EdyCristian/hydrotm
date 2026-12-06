@@ -34,7 +34,7 @@ function demo() {
       const r = rnd(), stare = r < .78 ? 'functional' : r < .9 ? 'defect' : 'neverificat';
       surse.push({ id: id(s[1]), localitate: s[1], adresa: s[0] + ' nr. ' + (1 + Math.floor(rnd() * 120)),
         lat: +(s[2] + (rnd() - .5) * .009).toFixed(6), lng: +(s[3] + (rnd() - .5) * .012).toFixed(6),
-        tip: rnd() < .55 ? 'h-sup' : 'h-sub', racord: ['A','B','B','C','C'][Math.floor(rnd() * 5)],
+        tip: rnd() < .55 ? 'h-sup' : 'h-sub', racord: ['1×A','2×B','2×B + 1×A','2×C','', 'fără racord'][Math.floor(rnd() * 6)],
         stare, aprox: rnd() < .12, obs: OBS[Math.floor(rnd() * OBS.length)], poze: rnd() < .35 ? ['exemplu.jpg'] : [] });
     }
   }

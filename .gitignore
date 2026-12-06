@@ -4,3 +4,4 @@ test/shots/
 test/__pycache__/
 test/test-import.xlsx
 package-lock.json
+test/test-format-real.xlsx
