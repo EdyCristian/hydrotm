@@ -52,7 +52,9 @@ function demo() {
 }
 
 const data = demo();
-fs.writeFileSync(path.join(out, 'hidranti.json'), JSON.stringify(data));
+// --final: nu se scrie hidranti.json, ca să nu se suprascrie datele reale (criptate) de pe găzduire
+const DJ = path.join(out, 'hidranti.json');
+if (FINAL) { if (fs.existsSync(DJ)) fs.unlinkSync(DJ); } else fs.writeFileSync(DJ, JSON.stringify(data));
 
 // ---------- index.html ----------
 const ins = (html, mark, code) => { const i = html.indexOf(mark); if (i < 0) throw new Error('lipsește ' + mark); return html.slice(0, i) + code + html.slice(i + mark.length); };
@@ -75,5 +77,5 @@ const admin = [
 ].join('\n;\n');
 fs.writeFileSync(path.join(out, 'admin.js'), admin);
 fs.copyFileSync(path.join(__dirname, 'node_modules/heic2any/dist/heic2any.js'), path.join(out, 'heic.js'));
-for (const f of ['index.html', 'admin.js', 'hidranti.json', 'heic.js'])
+for (const f of ['index.html', 'admin.js', 'heic.js'].concat(FINAL ? [] : ['hidranti.json']))
   console.log(f.padEnd(14), (fs.statSync(path.join(out, f)).size / 1024).toFixed(0) + ' KB');

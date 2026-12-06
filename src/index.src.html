@@ -104,6 +104,10 @@ dt{color:var(--muted)}dd{margin:0;font-weight:600}
 .pin{width:100%;height:60px;border:0;border-radius:12px;background:var(--soft);color:var(--ink);font-size:30px;letter-spacing:.6em;text-align:center;padding-left:.6em;outline:none}
 .pin:focus{box-shadow:0 0 0 2px var(--red) inset}
 .pinmsg{min-height:22px;font-size:14px;color:var(--bad);margin-top:6px}
+.codin{width:100%;height:56px;border:0;border-radius:12px;background:var(--soft);color:var(--ink);font-size:20px;font-weight:700;letter-spacing:.08em;text-align:center;text-transform:uppercase;outline:none;font-family:ui-monospace,Menlo,Consolas,monospace}
+.codin:focus{box-shadow:0 0 0 2px var(--red) inset}
+.codin::placeholder{text-transform:none;letter-spacing:0;font-weight:400;font-family:system-ui,sans-serif;font-size:16px}
+.card .ok:disabled{opacity:.6;cursor:wait}
 .shake{animation:shake .35s}
 @keyframes shake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
 .demo{font-size:13px;color:var(--muted)}
@@ -155,6 +159,16 @@ dt{color:var(--muted)}dd{margin:0;font-weight:600}
     <p class="demo" id="infoDemo" hidden>Acest preview conține hidranți fictivi, generați pentru testarea interfeței.</p>
     <button class="ok" id="infoOk">Am înțeles</button>
   </div>
+</div>
+
+<div class="modal" id="codBox" hidden>
+  <form class="card" role="dialog" aria-labelledby="codH" id="codForm">
+    <h3 id="codH">Cod de acces</h3>
+    <p id="codTxt">Introduceți codul de acces primit de la administrator. Se cere o singură dată pe acest dispozitiv.</p>
+    <input class="codin" id="codIn" type="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="Codul de acces" aria-label="Codul de acces">
+    <div class="pinmsg" id="codMsg" role="alert"></div>
+    <button class="ok" id="codOk" type="submit">Deblochează</button>
+  </form>
 </div>
 
 <div class="modal" id="pinBox" hidden>
@@ -305,7 +319,7 @@ const sheet=document.getElementById("sheet");A.sheet=sheet;
 function photoBox(h){
   const p=h.poze||[];
   if(!p.length)return '';
-  return p.map(f=>DATA.demo&&f==='exemplu.jpg'?DEMO_PH:`<div class="photo"><img src="${esc(A.photoUrl?A.photoUrl(f):'poze/'+encodeURIComponent(f))}" alt="Poză ${esc(h.id)}" loading="lazy" onerror="this.parentNode.textContent='Poza nu e disponibilă'"></div>`).join('');
+  return p.map(f=>DATA.demo&&f==='exemplu.jpg'?DEMO_PH:`<div class="photo"><img data-ph="${esc(f)}" alt="Poză ${esc(h.id)}"></div>`).join('');
 }
 const DEMO_PH=`<div class="photo" aria-label="Poză exemplu"><svg viewBox="0 0 400 300"><rect width="400" height="300" fill="#9aa3ab"/><rect y="190" width="400" height="110" fill="#6f777e"/><rect x="0" y="200" width="400" height="8" fill="#c9ced2"/><g transform="translate(170 85)"><rect x="12" y="0" width="36" height="14" rx="4" fill="#c4161c"/><rect x="6" y="14" width="48" height="12" fill="#a51217"/><rect x="14" y="26" width="32" height="90" fill="#c4161c"/><rect x="-6" y="44" width="20" height="18" rx="3" fill="#a51217"/><rect x="46" y="44" width="20" height="18" rx="3" fill="#a51217"/><rect x="6" y="114" width="48" height="10" fill="#7d0e12"/></g><text x="200" y="285" text-anchor="middle" font-size="15" fill="#fff" font-family="system-ui">Poză exemplu</text></svg></div>`;
 function openSheet(h){
@@ -328,6 +342,7 @@ function openSheet(h){
   ${h.obs?`<div class="obs"><b>Observații</b>${esc(h.obs)}</div>`:''}
   ${photoBox(h)}
 `;
+  A.fillPhotos(sheet);
   sheet.classList.add('open');sheet.scrollTop=0;
   document.getElementById('close').onclick=closeSheet;
   if(A.onSheet)A.onSheet(h,sheet);
@@ -417,6 +432,91 @@ logo.addEventListener('pointermove',e=>{if(lpT&&Math.hypot(e.clientX-lpX,e.clien
 logo.addEventListener('contextmenu',e=>e.preventDefault());
 const LS={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
 A.LS=LS;
+
+// ---------- criptare: cod de acces comun ----------
+// hidranti.json publicat = {format:'hydrotm-enc', actualizat, publicat, kdf:{iter,salt}, iv, date}
+// cheia AES-256-GCM = PBKDF2-SHA256(cod, salt). Pozele: fiecare cu cheia ei aleatorie, ținută în date (DATA.fk).
+const ENC_ITER=600000,PH_MAGIC=[72,84,69,49]; // „HTE1”
+const B64={e:u=>{const b=new Uint8Array(u);let s='';for(let i=0;i<b.length;i+=32768)s+=String.fromCharCode.apply(null,b.subarray(i,i+32768));return btoa(s);},
+  d:s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0))};
+const normCod=c=>String(c||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+const rnd=n=>crypto.getRandomValues(new Uint8Array(n));
+async function deriveKey(cod,salt,iter){
+  const km=await crypto.subtle.importKey('raw',new TextEncoder().encode(normCod(cod)),'PBKDF2',false,['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations:iter},km,256));
+}
+const aesKey=raw=>crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']);
+const aesDec=async(raw,iv,ct)=>new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv},await aesKey(raw),ct));
+const aesEnc=async(raw,pt)=>{const iv=rnd(12);return{iv,ct:new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await aesKey(raw),pt))};};
+// chei știute de dispozitiv: {salt:{k,c,i,t}} (k = cheia derivată, c = codul, i = iterații)
+const KEYS={
+  all(){try{return JSON.parse(LS.get('hydrotm-chei')||'{}')||{}}catch(e){return{}}},
+  get(s){return this.all()[s]||null},
+  put(s,k,c,i){const a=this.all();a[s]={k,c,i,t:Date.now()};
+    for(const x of Object.keys(a).sort((x,y)=>a[y].t-a[x].t).slice(5))delete a[x];LS.set('hydrotm-chei',JSON.stringify(a));}
+};
+async function decEnv(env,raw){
+  const pt=await aesDec(raw,B64.d(env.iv),B64.d(env.date));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+async function tryCod(env,cod){
+  try{const raw=await deriveKey(cod,B64.d(env.kdf.salt),env.kdf.iter);const d=await decEnv(env,raw);
+    KEYS.put(env.kdf.salt,B64.e(raw),String(cod).trim(),env.kdf.iter);return d;}catch(e){return null;}
+}
+async function encEnv(data,st){ // st = {salt, k, i}
+  const {iv,ct}=await aesEnc(B64.d(st.k),new TextEncoder().encode(JSON.stringify(data)));
+  return {format:'hydrotm-enc',v:1,actualizat:data.actualizat,publicat:data.publicat,kdf:{alg:'PBKDF2-SHA256',iter:st.i,salt:st.salt},iv:B64.e(iv),date:B64.e(ct)};
+}
+async function encPhoto(bytes){const k=rnd(32),{iv,ct}=await aesEnc(k,bytes);const out=new Uint8Array(16+ct.length);out.set(PH_MAGIC);out.set(iv,4);out.set(ct,16);return{k:B64.e(k),bytes:out};}
+const isEncPh=b=>b.length>16&&PH_MAGIC.every((x,i)=>b[i]===x);
+// codul din link: …/hydrotm/#cod=XXXX (se scoate imediat din adresă)
+const HASH_COD=(()=>{const m=/(?:^#|&)cod=([^&]+)/.exec(location.hash);if(!m)return null;
+  try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+  try{return decodeURIComponent(m[1])}catch(e){return m[1]}})();
+A.crypt={ENC_ITER,B64,normCod,rnd,deriveKey,encEnv,encPhoto,KEYS,env:null};
+// deschide datele: simple (preview/demo) sau criptate
+async function openData(raw){
+  if(!raw||raw.format!=='hydrotm-enc')return raw;
+  A.crypt.env={salt:raw.kdf.salt,iter:raw.kdf.iter};
+  const k=KEYS.get(raw.kdf.salt);
+  if(k){try{return await decEnv(raw,B64.d(k.k));}catch(e){}}
+  if(HASH_COD){const d=await tryCod(raw,HASH_COD);if(d)return d;}
+  return askCod(raw,!!Object.keys(KEYS.all()).length||!!HASH_COD);
+}
+function askCod(env,changed){
+  const box=document.getElementById('codBox'),f=document.getElementById('codForm'),inp=document.getElementById('codIn'),msg=document.getElementById('codMsg'),ok=document.getElementById('codOk');
+  document.getElementById('stamp').innerHTML='Datele sunt protejate cu cod de acces.';
+  if(changed)document.getElementById('codTxt').innerHTML='<b>Codul de acces s-a schimbat</b> sau linkul nu e corect. Introduceți codul nou, primit de la administrator.';
+  box.hidden=false;setTimeout(()=>inp.focus(),50);
+  let fails=0,lockUntil=0;
+  return new Promise(res=>{
+    f.onsubmit=async e=>{
+      e.preventDefault();msg.textContent='';
+      const v=inp.value;
+      if(Date.now()<lockUntil){msg.textContent='Prea multe încercări. Așteptați puțin.';return;}
+      if(normCod(v).length<4){msg.textContent='Introduceți codul.';return;}
+      ok.disabled=true;ok.textContent='Se verifică…';
+      const d=await tryCod(env,v);
+      ok.disabled=false;ok.textContent='Deblochează';
+      if(d){box.hidden=true;inp.value='';res(d);return;}
+      fails++;if(fails>=5){fails=0;lockUntil=Date.now()+30000;msg.textContent='Cod greșit. Încercați din nou peste 30 de secunde.';}else msg.textContent='Cod greșit.';
+      const c=f;c.classList.remove('shake');void c.offsetWidth;c.classList.add('shake');inp.select();
+    };
+  });
+}
+// poze: descărcate și decriptate în pagină
+const PHC=new Map();
+async function phUrl(n){
+  const loc=A.photoLocal&&A.photoLocal(n);if(loc)return loc;
+  const k=(DATA.fk||{})[n]||'',ck=n+'|'+k;
+  if(PHC.has(ck))return PHC.get(ck);
+  const r=await fetch('poze/'+encodeURIComponent(n));if(!r.ok)throw new Error(r.status);
+  let b=new Uint8Array(await r.arrayBuffer());
+  if(isEncPh(b)){if(!k)throw new Error('fără cheie');b=await aesDec(B64.d(k),b.subarray(4,16),b.subarray(16));}
+  const u=URL.createObjectURL(new Blob([b],{type:'image/jpeg'}));PHC.set(ck,u);return u;
+}
+A.fillPhotos=root=>root.querySelectorAll('img[data-ph]:not([src])').forEach(img=>
+  phUrl(img.dataset.ph).then(u=>{img.src=u;}).catch(()=>{const p=img.parentNode;if(p&&p.classList.contains('photo'))p.textContent='Poza nu e disponibilă';else img.alt='indisponibilă';}));
 const pinBox=document.getElementById('pinBox'),pinIn=document.getElementById('pinIn'),pinMsg=document.getElementById('pinMsg'),pinTxt=document.getElementById('pinTxt');
 let pinMode='enter',pinFirst='',pinFails=0,pinLockUntil=0;
 // PIN valid: cel publicat; cel schimbat din admin și încă nepublicat; sau cel local, doar dacă nu există unul publicat
@@ -455,7 +555,8 @@ function startAdmin(){
 // ---------- pornire ----------
 let PUB={config:{}};
 A.published=()=>PUB;
-loadData().then(d=>{
+loadData().then(async raw=>{
+  const d=await openData(raw);
   PUB=d;A.streetsReady=loadStreets(d);
   setData(JSON.parse(JSON.stringify(d)));
   document.getElementById('infoDemo').hidden=!d.demo;

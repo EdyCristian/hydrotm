@@ -65,10 +65,14 @@ try:
     # --- publicare cu poze → arhivă
     pg.click('.abar [data-a=pub]'); pg.wait_for_timeout(300)
     ok('2 fotografii' in pg.inner_text('.sheet [data-p]'),'butonul de publicare anunță fotografiile')
+    pg.click('#codsec [data-cod]'); pg.wait_for_timeout(200); pg.fill('#codsec input[name=c]','cod-test-form'); pg.click('#codsec .pri'); pg.wait_for_timeout(2500)
     with pg.expect_download() as dl: pg.click('.sheet [data-p]')
     zp=OUT+'/pub.zip'; dl.value.save_as(zp); names=zipfile.ZipFile(zp).namelist(); print('   arhivă:',names)
     ok('hidranti.json' in names and f'poze/{nid}.jpg' in names and f'poze/{nid}-2.jpg' in names,'arhiva conține datele și pozele')
-    J=json.loads(zipfile.ZipFile(zp).read('hidranti.json')); ok([x for x in J['surse'] if x['id']==nid][0]['poze']==[nid+'.jpg',nid+'-2.jpg'],'hidranti.json din arhivă are numele pozelor')
+    from dec import dec, dec_photo
+    J=dec(json.loads(zipfile.ZipFile(zp).read('hidranti.json')),'COD TEST FORM')
+    ph=dec_photo(zipfile.ZipFile(zp).read(f'poze/{nid}.jpg'),J['fk'][nid+'.jpg']); ok(ph[:3]==b'\xff\xd8\xff' and zipfile.ZipFile(zp).read(f'poze/{nid}.jpg')[:4]==b'HTE1','pozele din arhivă sunt criptate și se decriptează cu cheia din date')
+    ok([x for x in J['surse'] if x['id']==nid][0]['poze']==[nid+'.jpg',nid+'-2.jpg'],'hidranti.json din arhivă are numele pozelor')
     # --- editare: debifez Fotografie → pozele dispar și din fișă
     pg.evaluate(f'HydroTM.openSheet(HydroTM.byId("{nid}"))'); pg.wait_for_timeout(300)
     pg.click('.sheet [data-e]'); pg.wait_for_timeout(500)

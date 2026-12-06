@@ -127,6 +127,8 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .note.w{background:rgba(242,183,5,.16);border:1px solid rgba(242,183,5,.5)}
 .sec{margin-top:18px;padding-top:12px;border-top:1px solid var(--line)}
 .sec h4{margin:0 0 4px;font-size:15px}
+.codv{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:18px;letter-spacing:.06em}
+.codlink{width:100%;margin-top:8px;font-size:13px;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
 @media (min-width:760px){body.adm .sheet{max-height:calc(100vh - 190px)}}
 </style>`);
 
@@ -237,7 +239,7 @@ function nearestStreet(ll) {
 // ---------- fotografii ----------
 const FOTO_MAX = 3;
 let FIDX = {}; const FURL = new Map();
-A.photoUrl = n => FURL.get(n) || 'poze/' + encodeURIComponent(n);
+A.photoLocal = n => FURL.get(n) || null;
 const saveFidx = () => KV.set('fotoIdx', FIDX);
 async function loadHeic() {
   if (window.heic2any) return;
@@ -350,7 +352,8 @@ function openForm(h, ll) {
   const fbox = f.querySelector('.fotos'), thumbs = f.querySelector('.thumbs'), ferr = f.querySelector('.fe'), addf = f.querySelector('[data-addf]');
   const fsync = () => {
     fbox.hidden = !f.foto.checked;
-    thumbs.innerHTML = fotos.map((x, i) => `<div class="th"><img src="${esc(x.url || (W.demo && !FURL.has(x.n) ? '' : A.photoUrl(x.n)))}" alt=""><button type="button" data-rm="${i}" aria-label="Șterge fotografia">×</button></div>`).join('');
+    thumbs.innerHTML = fotos.map((x, i) => `<div class="th"><img ${x.url ? `src="${esc(x.url)}"` : W.demo && !FURL.has(x.n) ? 'src=""' : `data-ph="${esc(x.n)}"`} alt=""><button type="button" data-rm="${i}" aria-label="Șterge fotografia">×</button></div>`).join('');
+    A.fillPhotos(thumbs);
     addf.disabled = fotos.length >= FOTO_MAX;
   };
   thumbs.addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (!b) return; const x = fotos.splice(+b.dataset.rm, 1)[0]; if (x.url) URL.revokeObjectURL(x.url); fsync(); });
@@ -438,10 +441,57 @@ function showHist() {
   fi.oninput = render; render();
   sheet.querySelector('[data-dl]').onclick = () => {
     const rows = [['Data și ora', 'Tip', 'ID', 'Modificare']];
-    const TT = { add: 'adăugare', edit: 'modificare', del: 'ștergere', import: 'import', publish: 'publicare', clear: 'ștergere totală', pin: 'PIN' };
+    const TT = { add: 'adăugare', edit: 'modificare', del: 'ștergere', import: 'import', publish: 'publicare', clear: 'ștergere totală', pin: 'PIN', cod: 'cod de acces' };
     for (const e of HIST) { rows.push([fmtT(e.t), TT[e.tip] || e.tip, e.id || '', entryTxt(e)]); for (const d of e.det || []) rows.push([fmtT(e.t), TT[e.tip] || e.tip, (d.match(/^[A-Z]{1,4}-\d+/) || [''])[0], d]); }
     const ws = XLSX.utils.aoa_to_sheet(rows); ws['!cols'] = [{ wch: 17 }, { wch: 14 }, { wch: 10 }, { wch: 90 }];
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Istoric'); XLSX.writeFile(wb, 'HydroTM-istoric-' + today() + '.xlsx');
+  };
+}
+
+// ---------- cod de acces comun ----------
+const C = A.crypt;
+const COD_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const genCod = () => { const r = C.rnd(12); let c = ''; for (let i = 0; i < 12; i++) c += COD_ABC[r[i] % COD_ABC.length]; return c.slice(0, 4) + '-' + c.slice(4, 8) + '-' + c.slice(8); };
+// codul folosit la publicare: cel nou (nepublicat încă) sau cel cu care e criptat ce e pe găzduire
+function encState() {
+  const salt = A.LS.get('hydrotm-cod-pending') || (C.env && C.env.salt);
+  const k = salt && C.KEYS.get(salt);
+  return k ? { salt, k: k.k, c: k.c, i: k.i || C.ENC_ITER, pending: !!A.LS.get('hydrotm-cod-pending') } : null;
+}
+const codLink = c => location.origin + location.pathname + '#cod=' + encodeURIComponent(C.normCod(c));
+function codSec() {
+  const st = encState();
+  return `<div class="sec" id="codsec"><h4>Cod de acces pentru colegi</h4>
+   <p class="hint">Datele și pozele se publică doar criptate. Colegii introduc codul o singură dată pe dispozitiv (sau deschid linkul de mai jos).</p>
+   ${st ? `<div class="note">Cod ${st.pending ? '<b>nou</b> (intră în vigoare după publicare)' : 'actual'}: <b class="codv">${esc(st.c)}</b>
+     <input class="codlink" readonly value="${esc(codLink(st.c))}" aria-label="Link cu codul">
+     <div class="adm-row"><button class="abtn" data-cc>Copiază codul</button><button class="abtn" data-cl>Copiază linkul</button></div></div>`
+     : `<div class="note w">Nu există încă un cod de acces. Setează-l înainte de publicare.</div>`}
+   <div class="adm-row"><button class="abtn" data-cod>${st ? 'Schimbă codul' : 'Setează codul'}</button></div><div class="codf"></div></div>`;
+}
+function codWire() {
+  const sec = sheet.querySelector('#codsec'); if (!sec) return;
+  const st = encState();
+  const copy = (t, b) => { const done = () => { const o = b.textContent; b.textContent = 'Copiat ✓'; setTimeout(() => b.textContent = o, 1500); };
+    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(done, () => { const i = sec.querySelector('.codlink'); i.value = t; i.select(); try { document.execCommand('copy'); done(); } catch (e) {} }); };
+  if (st) { sec.querySelector('[data-cc]').onclick = e => copy(st.c, e.currentTarget); sec.querySelector('[data-cl]').onclick = e => copy(codLink(st.c), e.currentTarget); }
+  sec.querySelector('[data-cod]').onclick = () => {
+    const box = sec.querySelector('.codf');
+    box.innerHTML = `<form class="af"><label>Cod nou<input name="c" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(genCod())}"></label>
+      <div class="adm-row"><button type="button" class="abtn" data-gen>Generează altul</button><button class="abtn pri">Salvează codul</button></div>
+      <p class="hint">Minimum 8 litere sau cifre. Literele mari/mici, spațiile și cratimele nu contează. Codul generat are 12 caractere, greu de ghicit.${st ? ' <b>După publicare, toți colegii vor trebui să introducă noul cod.</b>' : ''}</p><div class="ferr"></div></form>`;
+    const f = box.querySelector('form');
+    f.querySelector('[data-gen]').onclick = () => { f.c.value = genCod(); };
+    f.onsubmit = async e => {
+      e.preventDefault(); const v = f.c.value.trim(), er = f.querySelector('.ferr');
+      if (C.normCod(v).length < 8) { er.textContent = 'Codul trebuie să aibă cel puțin 8 litere sau cifre.'; return; }
+      if (st && C.normCod(v) === C.normCod(st.c)) { er.textContent = 'Acesta e codul actual.'; return; }
+      const b = f.querySelector('.pri'); b.disabled = true; b.textContent = 'Se pregătește…';
+      const salt = C.rnd(16), k = await C.deriveKey(v, salt, C.ENC_ITER), sb = C.B64.e(salt);
+      C.KEYS.put(sb, C.B64.e(k), v, C.ENC_ITER);
+      if (C.env && C.env.salt === sb) A.LS.set('hydrotm-cod-pending', null); else A.LS.set('hydrotm-cod-pending', sb);
+      hist({ tip: 'cod', txt: st ? 'Cod de acces schimbat' : 'Cod de acces setat' }); commit(); showPub();
+    };
   };
 }
 
@@ -470,27 +520,37 @@ function showPub() {
   <div class="pubok"></div>
   <div class="adm-row"><button class="abtn" data-x2>Descarcă Excel complet</button></div>
   <p class="hint">Excelul complet are aceleași coloane ca la import. Îl poți păstra ca Excel principal.</p>
+  ${codSec()}
   <div class="sec"><h4>PIN de administrare</h4><p class="hint">PIN-ul nou intră în vigoare pe toate telefoanele după publicare.</p>
    <div class="adm-row"><button class="abtn" data-pin>Schimbă PIN-ul</button></div><div class="pinf"></div></div>
   <div class="sec"><h4>Zonă periculoasă</h4>
    <div class="adm-row"><button class="abtn danger" data-clr>Șterge toate sursele</button></div></div>`);
   const pend = () => Object.keys(FIDX).filter(n => FIDX[n].pend && W.surse.some(x => (x.poze || []).includes(n)));
   if (pend().length) sheet.querySelector('[data-p]').textContent = `Publică: descarcă arhiva (date + ${pend().length} fotografii)`;
-  sheet.querySelector('[data-p]').onclick = async () => {
+  codWire();
+  sheet.querySelector('[data-p]').onclick = async e => {
+    const est = encState();
+    if (!est) { sheet.querySelector('.pubok').innerHTML = '<div class="note w">Setează întâi codul de acces (mai jos). Datele nu se publică necriptate.</div>'; sheet.querySelector('#codsec').scrollIntoView({ behavior: 'smooth' }); return; }
+    const btn = e.currentTarget; btn.disabled = true;
     W.actualizat = today(); W.publicat = new Date().toISOString(); W.versiune = 1;
-    const out = clone(W), P = pend(), json = JSON.stringify(out);
+    const P = pend(), used = new Set(W.surse.flatMap(x => x.poze || []));
+    W.fk = W.fk || {}; for (const n of Object.keys(W.fk)) if (!used.has(n)) delete W.fk[n];
+    const enc = {};
+    for (const n of P) { const b = await KV.get('foto:' + n); if (b) { const r = await C.encPhoto(new Uint8Array(await b.arrayBuffer())); W.fk[n] = r.k; enc[n] = r.bytes; } }
+    const out = clone(W), json = JSON.stringify(await C.encEnv(out, est));
+    btn.disabled = false;
     if (P.length) {
       const files = { 'hidranti.json': fflate.strToU8(json) };
-      for (const n of P) { const b = await KV.get('foto:' + n); if (b) files['poze/' + n] = new Uint8Array(await b.arrayBuffer()); }
+      for (const n of P) if (enc[n]) files['poze/' + n] = enc[n];
       const z = fflate.zipSync(files, { level: 0 });
       download('HydroTM-publicare-' + today() + '.zip', z, 'application/zip');
       for (const n of P) FIDX[n].pend = 0; saveFidx();
     } else download('hidranti.json', json, 'application/json');
-    hist({ tip: 'publish', txt: `Publicare: hidranti.json cu ${W.surse.length} surse, ${DIRTY} modificări` });
+    hist({ tip: 'publish', txt: `Publicare (criptată): hidranti.json cu ${W.surse.length} surse, ${DIRTY} modificări` });
     DIRTY = 0; BASE = W.publicat; NOTE = ''; A.setData(W); save(); updBar();
     sheet.querySelector('.pubok').innerHTML = P.length
-      ? `<div class="note">Arhiva cu <b>hidranti.json</b> și <b>${P.length} fotografii</b> (folderul <b>poze</b>) a fost descărcată. Trimite-o lui Claude sau urc-o pe GitHub, în locul fișierelor vechi.</div>`
-      : `<div class="note">Fișierul <b>hidranti.json</b> a fost descărcat. Urcă-l pe găzduire, lângă aplicație, în locul celui vechi. Telefoanele colegilor îl iau automat când au semnal.</div>`;
+      ? `<div class="note">Arhiva cu <b>hidranti.json</b> și <b>${P.length} fotografii</b> (folderul <b>poze</b>), toate criptate, a fost descărcată. Trimite-o lui Claude sau urc-o pe GitHub, în locul fișierelor vechi.</div>`
+      : `<div class="note">Fișierul <b>hidranti.json</b> (criptat) a fost descărcat. Urcă-l pe găzduire, lângă aplicație, în locul celui vechi. Telefoanele colegilor îl iau automat când au semnal.</div>`;
     sheet.querySelector('[data-dirty]').textContent = '0';
   };
   sheet.querySelector('[data-x2]').onclick = exportExcel;
@@ -778,6 +838,9 @@ async function start() {
   const pend = A.LS.get('hydrotm-pin-pending');
   if (pend && (pub.config || {}).pinHash === pend) A.LS.set('hydrotm-pin-pending', null);
   else if (pend && W.config.pinHash !== pend) { W.config.pinHash = pend; DIRTY = Math.max(DIRTY, 1); }
+  const cp = A.LS.get('hydrotm-cod-pending');
+  if (cp && C.env && C.env.salt === cp) A.LS.set('hydrotm-cod-pending', null);
+  else if (cp) DIRTY = Math.max(DIRTY, 1);
   FIDX = (await KV.get('fotoIdx').catch(() => null)) || {};
   for (const n of Object.keys(FIDX)) { const b = await KV.get('foto:' + n).catch(() => null); if (b) FURL.set(n, URL.createObjectURL(b)); else delete FIDX[n]; }
   A.setData(W); updBar(); save();
