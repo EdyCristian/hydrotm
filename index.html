@@ -41,6 +41,8 @@ html,body{margin:0;height:100%;overscroll-behavior:none;background:var(--bg);col
 .ri{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--soft);font-size:14px}
 .ri.s{border-radius:7px}
 .empty{padding:14px;color:var(--muted)}
+.rh{padding:9px 14px 5px;color:var(--muted);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;border-bottom:1px solid var(--line)}
+.ri.l{background:var(--ink);color:var(--panel)}
 .stamp{pointer-events:auto;display:inline-block;margin-top:6px;font-size:13px;background:var(--panel);color:var(--muted);padding:4px 10px;border-radius:999px;box-shadow:var(--shadow)}
 .stamp b{color:var(--ink);font-weight:600}
 
@@ -134,7 +136,7 @@ dt{color:var(--muted)}dd{margin:0;font-weight:600}
       <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2c3.6 4.3 6.5 8 6.5 11.5A6.5 6.5 0 0 1 5.5 13.5C5.5 10 8.4 6.3 12 2z"/></svg>HydroTM
     </div>
     <div class="search">
-      <input id="q" type="search" placeholder="Caută stradă sau ID hidrant" autocomplete="off" aria-label="Caută stradă sau ID hidrant">
+      <input id="q" type="search" placeholder="Caută localitate, stradă sau ID" autocomplete="off" aria-label="Caută localitate, stradă sau ID hidrant">
       <button class="clear" id="clr" aria-label="Șterge căutarea">×</button>
     </div>
   </div>
@@ -246,7 +248,7 @@ return maplibregl$1;
 </script>
 <script>
 {
-const VER='202612062144';
+const VER='202612072159';
 // ---------- raportare erori ----------
 const errBox=m=>{const st=document.getElementById('stamp');if(!st||(st.dataset.e||'').includes(m))return;st.dataset.e=(st.dataset.e||'')+m;st.insertAdjacentHTML('beforeend','<br><b style="color:var(--bad)">Eroare: '+String(m).replace(/[&<>"']/g,'').slice(0,160)+'</b>');};
 window.addEventListener('error',e=>errBox(e.message||'eroare script'));
@@ -291,7 +293,7 @@ const GLY={
 const glyph=s=>isH(s)?GLY.h:(GLY[s.tip]||GLY.nat);
 
 // ---------- hartă (MapLibre) ----------
-const BOUNDS=[[20.95,45.58],[21.52,45.90]];
+const BOUNDS=[[20.20,45.15],[22.61,46.24]]; // județul Timiș + margine (ca în tools/strazi.mjs)
 const PROV=[
  {u:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'],a:'Tiles © Esri — HERE, Garmin, © OpenStreetMap',max:19},
  {u:['https://a.tile.opentopomap.org/{z}/{x}/{y}.png','https://b.tile.opentopomap.org/{z}/{x}/{y}.png','https://c.tile.opentopomap.org/{z}/{x}/{y}.png'],a:'© OpenStreetMap, SRTM | © OpenTopoMap (CC-BY-SA)',max:17}
@@ -302,7 +304,7 @@ const rasterPaint=()=>dq.matches
   :{'raster-brightness-min':0,'raster-brightness-max':1,'raster-saturation':0,'raster-contrast':0};
 const style=p=>({version:8,sources:{base:{type:'raster',tiles:p.u,tileSize:256,maxzoom:p.max,attribution:p.a}},
   layers:[{id:'bg',type:'background',paint:{'background-color':dq.matches?'#1a1d21':'#e9e6e1'}},{id:'base',type:'raster',source:'base',paint:rasterPaint()}]});
-const map=new maplibregl.Map({container:'map',style:style(PROV[0]),center:[21.2257,45.7537],zoom:12,minZoom:9.5,maxZoom:19,
+const map=new maplibregl.Map({container:'map',style:style(PROV[0]),center:[21.2257,45.7537],zoom:12,minZoom:7,maxZoom:19,
   maxBounds:BOUNDS,dragRotate:false,pitchWithRotate:false,touchPitch:false,attributionControl:{compact:true}});
 map.touchZoomRotate.disableRotation();map.keyboard.disableRotation();
 map.addControl(new maplibregl.NavigationControl({showCompass:false}),'bottom-right');
@@ -456,14 +458,53 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(A.onEsc&&A.onEsc
 // ---------- căutare ----------
 const q=document.getElementById('q'),res=document.getElementById('res'),clr=document.getElementById('clr');
 const hideRes=()=>{res.style.display='none'};
-let STR_IDX=[],STR_LOC=[];
-A.streets=()=>STR_IDX;A.streetLocs=()=>STR_LOC;
+let STR_IDX=[],STR_LOC=[],LOC_IDX=[];
+A.streets=()=>STR_IDX;A.streetLocs=()=>STR_LOC;A.locs=()=>LOC_IDX;
 async function loadStreets(d){
-  let list=d.strazi||[],loc=null;
-  try{const r=await fetch('strazi.json',{cache:'no-cache'});if(r.ok){const j=await r.json();if(j&&j.s&&j.s.length){list=j.s;loc=j.localitati;}}}catch(e){}
+  let list=d.strazi||[],loc=null,locPts=null;
+  try{const r=await fetch('strazi.json',{cache:'no-cache'});if(r.ok){const j=await r.json();if(j&&j.s&&j.s.length){list=j.s;loc=j.localitati;locPts=j.loc||null;}}}catch(e){}
   STR_IDX=list.map(([n,l,lat,lng],i)=>({i,n,l,lat,lng,k:norm(n+' '+l),kn:norm(n)}));
   STR_LOC=loc||[...new Set(STR_IDX.map(s=>s.l))];
+  // localitățile (cu punctul din OSM); fără listă în strazi.json: centrul străzilor fiecărei localități
+  let L=locPts;
+  if(!L){const m=new Map();for(const s of STR_IDX){const a=m.get(s.l)||[s.l,s.l,0,0,'village',0];a[2]+=s.lat;a[3]+=s.lng;a[5]++;m.set(s.l,a);}
+    L=[...m.values()].map(a=>[a[0],a[1],a[2]/a[5],a[3]/a[5],a[4]]);}
+  LOC_IDX=L.map(([n,u,lat,lng,tip])=>({n,u,lat,lng,tip,kn:norm(n),k:norm(n+' '+u)}));
 }
+// descrierea scurtă a localității: municipiu / oraș / comună / sat (comuna X)
+const locDesc=l=>l.tip==='city'?'municipiu':l.tip==='town'?'oraș':!l.u||norm(l.u)===l.kn?'comună':l.n.includes('(')?'sat':'comuna '+l.u;
+A.nearestLoc=ll=>{let b=null,bd=Infinity;const k=Math.cos(ll.lat*Math.PI/180);
+  for(const l of LOC_IDX){const d=Math.hypot((l.lng-ll.lng)*k,l.lat-ll.lat)/(l.tip==='city'||l.tip==='town'?3:1);if(d<bd){bd=d;b=l;}}
+  return b?{l:b,km:Math.hypot((b.lng-ll.lng)*k,b.lat-ll.lat)*111.2}:null;};
+// localitățile care au hidranți/surse: număr și încadrare
+function hydLocs(){
+  const m=new Map();
+  for(const h of S){const k=norm(h.localitate);if(!k)continue;let a=m.get(k);
+    if(!a){a={n:h.localitate,kn:k,c:0,b:[h.lng,h.lat,h.lng,h.lat]};m.set(k,a);}
+    a.c++;a.b=[Math.min(a.b[0],h.lng),Math.min(a.b[1],h.lat),Math.max(a.b[2],h.lng),Math.max(a.b[3],h.lat)];}
+  return m;
+}
+const locKey=n=>{const k=norm(n);return LOC_IDX.find(l=>l.kn===k)||null;};
+const cmpLoc=(a,b)=>a.kn==='timisoara'?-1:b.kn==='timisoara'?1:a.n.localeCompare(b.n,'ro');
+const LOC_ICO='<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M3 21V10l5-4 5 4v2h8v9h-6v-5h-2v5zm4-6h2v-2H7zm0 4h2v-2H7z"/></svg>';
+const nSurse=n=>n===1?'1 sursă de apă':(n%100>=1&&n%100<20?n:n+' de')+' surse de apă';
+function locBtn(l,hm){
+  const h=hm.get(l.kn),ol=l.u!==undefined?l:locKey(l.n),d=ol?locDesc(ol):'localitate';
+  return `<button data-l="${esc(l.n)}"><span class="ri l">${LOC_ICO}</span><span>${esc(l.n)}<small>${h?nSurse(h.c)+' · ':''}${esc(d)}</small></span></button>`;
+}
+function locList(){
+  const hm=hydLocs();if(hm.size<2){hideRes();return;}
+  const L=[...hm.values()].map(h=>locKey(h.n)||{n:h.n,kn:h.kn}).sort(cmpLoc);
+  res.innerHTML='<div class="rh">Localități cu hidranți</div>'+L.map(l=>locBtn(l,hm)).join('');res.style.display='block';
+}
+function goLoc(name){
+  const hm=hydLocs(),k=norm(name),h=hm.get(k),l=locKey(name);
+  clearHl();closeSheet();
+  if(h&&h.c>1&&(h.b[2]-h.b[0]>0.002||h.b[3]-h.b[1]>0.002))map.fitBounds([[h.b[0],h.b[1]],[h.b[2],h.b[3]]],{padding:{top:120,bottom:60,left:40,right:40},maxZoom:15,duration:700});
+  else if(l)map.flyTo({center:[l.lng,l.lat],zoom:l.tip==='city'?12:l.tip==='town'?13:14,duration:700});
+  else if(h)map.flyTo({center:[h.b[0],h.b[1]],zoom:15,duration:700});
+}
+A.goLoc=goLoc;
 let hlMk=null;
 let hlPt=null;
 function sizeHl(){if(!hlMk||!hlPt)return;const mpp=40075016.686*Math.cos(hlPt[1]*Math.PI/180)/(512*2**map.getZoom());const d=Math.round(2*180/mpp);const r=hlMk.getElement().querySelector('.hlring');r.style.width=r.style.height=d+'px';}
@@ -478,13 +519,17 @@ function showHl(st){
 }
 function search(){
   const t=norm(q.value);clr.style.display=q.value?'block':'none';
+  if(!t){if(document.activeElement===q)locList();else hideRes();return;}
   if(t.length<2){hideRes();return;}
   const words=t.split(' ');
   const hit=k=>words.every(w=>k.includes(w));
+  const hm=hydLocs();
+  const lc=[...LOC_IDX,...[...hm.values()].filter(h=>!locKey(h.n)).map(h=>({n:h.n,kn:h.kn,k:h.kn}))].filter(l=>hit(l.k))
+    .map(l=>[l,(l.kn.startsWith(words[0])?0:2)+(hm.has(l.kn)?0:1)]).sort((a,b)=>a[1]-b[1]||cmpLoc(a[0],b[0])).slice(0,4).map(x=>x[0]);
   const st=STR_IDX.filter(s=>hit(s.k)).slice(0,6);
   const hy=H_IDX.filter(x=>hit(x.k)).slice(0,6).map(x=>x.h);
-  if(!st.length&&!hy.length){res.innerHTML='<div class="empty">Niciun rezultat. Încearcă doar o parte din nume, de ex. „lipovei”.</div>';res.style.display='block';return;}
-  res.innerHTML=st.map(s=>`<button data-s="${STR_IDX.indexOf(s)}"><span class="ri"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg></span><span>${esc(s.n)}<small>${esc(s.l)} · stradă</small></span></button>`).join('')+
+  if(!lc.length&&!st.length&&!hy.length){res.innerHTML='<div class="empty">Niciun rezultat. Încearcă doar o parte din nume, de ex. „lipovei”.</div>';res.style.display='block';return;}
+  res.innerHTML=lc.map(l=>locBtn(l,hm)).join('')+st.map(s=>`<button data-s="${STR_IDX.indexOf(s)}"><span class="ri"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg></span><span>${esc(s.n)}<small>${esc(s.l)} · stradă</small></span></button>`).join('')+
     hy.map(h=>`<button data-h="${esc(h.id)}"><span class="ri${isH(h)?'':' s'}" style="background:${COL[h.stare]||COL.neverificat};color:#fff">${isH(h)?'H':'S'}</span><span>${esc(h.id)}${h.aprox?' ?':''}<small>${esc(h.adresa)}, ${esc(h.localitate)}${isH(h)?'':' · '+esc(tipL(h))}</small></span></button>`).join('');
   res.style.display='block';
 }
@@ -493,7 +538,8 @@ q.addEventListener('keydown',e=>{if(e.key==='Enter'){const b=res.querySelector('
 clr.onclick=()=>{q.value='';clearHl();search();q.focus();};
 res.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
-  if(b.dataset.s){const s=STR_IDX[+b.dataset.s];closeSheet();showHl(s);map.flyTo({center:[s.lng,s.lat],zoom:15,duration:700});q.value=s.n;}
+  if(b.dataset.l){goLoc(b.dataset.l);q.value=b.dataset.l;}
+  else if(b.dataset.s){const s=STR_IDX[+b.dataset.s];closeSheet();showHl(s);map.flyTo({center:[s.lng,s.lat],zoom:15,duration:700});q.value=s.n;}
   else{clearHl();const h=BYID.get(b.dataset.h);map.flyTo({center:[h.lng,h.lat],zoom:17,duration:700});map.once('moveend',()=>openSheet(h));q.value=h.id;}
   hideRes();q.blur();clr.style.display='block';
 });

@@ -43,7 +43,28 @@ const chTxt = ch => ch.map(([f, a, b]) => f === 'poziție' ? b : `${f} ${a || '�
 const entryTxt = e => e.txt || (e.id + ': ' + chTxt(e.ch || []));
 
 // ---------- ID-uri ----------
-const PFX = l => norm(l) === 'timisoara' ? 'TM' : (norm(l).replace(/[^a-z]/g, '').slice(0, 3).toUpperCase() || 'XX');
+// Prefixe stabilite manual (07.12.2026) pentru localitățile din județul Timiș care ar avea aceleași 3 litere;
+// restul folosesc primele 3 litere (fără diacritice), Timișoara = TM. Toate cele 322 de localități au prefixe distincte.
+const PFX_MAN = new Map(Object.entries({
+  'Baloșești': 'BLS', 'Bara': 'BRR', 'Bazoșu Nou': 'BNA', 'Bencecu de Jos': 'BEJ', 'Berecuța': 'BRC', 'Beregsău Mic': 'BEM', 'Berini': 'BRN',
+  'Botești': 'BTS', 'Breazova': 'BRZ', 'Breștea': 'BRS', 'Bucovăț (Dumbrava)': 'BUD', 'Bulza': 'BLZ', 'Bunea Mică': 'BUM', 'Buzad': 'BZD',
+  'Bărăteaz': 'BRT', 'Carani': 'CRN', 'Cenei': 'CNI', 'Cerna': 'CEA', 'Cheglevici': 'CHG', 'Cherestur': 'CHR', 'Chevereșu Mare': 'CHM',
+  'Chizătău': 'CHZ', 'Colonia Bulgară': 'COB', 'Colonia Mică': 'CMO', 'Comeat': 'CMT', 'Comloșu Mic': 'CMI', 'Coșarii': 'CSR', 'Coșava': 'CSV',
+  'Coșevița': 'CST', 'Coșteiu de Sus': 'CSO', 'Cralovăț': 'CRL', 'Crivina': 'CRV', 'Crivina de Sus': 'CRS', 'Crivobara': 'CRB', 'Darova Nouă': 'DAN',
+  'Dragomirești': 'DRM', 'Drăgoiești': 'DRG', 'Drăgsinești': 'DRS', 'Duboz': 'DBZ', 'Dudeștii Noi': 'DUN', 'Dumbrava': 'DMB', 'Fărășești': 'FRS',
+  'Ghilad': 'GHL', 'Ghizela': 'GHZ', 'Giarmata-Vii': 'GIV', 'Gladna Montană': 'GLM', 'Grănicerii': 'GRN', 'Herneacova': 'HRN',
+  'Hodoș (Brestovăț)': 'HOB', 'Hodoș (Darova)': 'HDO', 'Iecea Mică': 'IEM', 'Iosif': 'ISF', 'Jupânești': 'JPN', 'Lugojel': 'LGJ',
+  'Luncanii de Jos': 'LUJ', 'Luncanii de Sus': 'LUS', 'Moșnița Veche': 'MOV', 'Mânăstire': 'MNS', 'Nadăș': 'NDS', 'Ohaba Română': 'OHR',
+  'Ohaba-Forgaci': 'OHF', 'Partoș': 'PRT', 'Percosova': 'PRC', 'Periam Port': 'PEP', 'Petroasa Mare': 'PEM', 'Petrovaselo': 'PTR', 'Pădurani': 'PDR',
+  'Pădureni (Victor Vlad Delamarina)': 'PDA', 'Păru': 'PAU', 'Remetea Mică': 'RME', 'Remetea-Luncă': 'REL', 'Răchita': 'RCH', 'Sacoșu Mare': 'SAM',
+  'Sacoșu Turcesc': 'STU', 'Seceani': 'SCI', 'Sintar': 'SNR', 'Sintești': 'SNT', 'Stamora Română': 'STR', 'Stanciova': 'STN', 'Susani': 'SSN',
+  'Sânandrei': 'SNN', 'Sângeorge': 'SNG', 'Sânmartinu Maghiar': 'SMG', 'Sânmartinu Sârbesc': 'SMS', 'Sânmihaiu German': 'SGA',
+  'Sânmihaiu Român': 'SRA', 'Sânpetru Mare': 'SMA', 'Sânpetru Mic': 'SMI', 'Săceni': 'SCN', 'Sălciua Nouă': 'SNA', 'Sărăzani': 'SRZ',
+  'Teremia Mică': 'TME', 'Tomești': 'TMS', 'Topla': 'TPL', 'Topolovățu Mic': 'TMO', 'Valea Lungă Română': 'VRA', 'Vizma': 'VZM', 'Șandra': 'SND',
+  'Șanovița': 'SNV', 'Șemlacu Mic': 'SME'
+}).map(([k, v]) => [norm(k), v]));
+const PFX = l => norm(l) === 'timisoara' ? 'TM' : PFX_MAN.get(norm(l)) || (norm(l).replace(/[^a-z]/g, '').slice(0, 3).toUpperCase() || 'XX');
+A.pfx = PFX;
 const normId = v => { const s = str(v).toUpperCase().replace(/\s+/g, ''); const m = /^([A-Z]{1,4})[-_.]?(\d{1,6})$/.exec(s); return m ? m[1] + '-' + m[2].padStart(4, '0') : s; };
 function genId(loc, list, extra) {
   const p = PFX(loc), re = new RegExp('^' + p + '-(\\d+)$'); let mx = 0;
@@ -253,7 +274,7 @@ function openForm(h, ll) {
   const s = h ? clone(h) : { id: '', localitate: lastLoc, adresa: '', lat: +ll.lat.toFixed(6), lng: +ll.lng.toFixed(6), tip: 'h-sub', racord: '', stare: 'neverificat', aprox: false, acces: null, obs: '', poze: [] };
   const opt = (v, l, cur) => `<option value="${esc(v)}"${String(cur) === String(v) ? ' selected' : ''}>${esc(l)}</option>`;
   const rc = racParse(s.racord), racSel = k => `<select name="rac${k}">${opt('', '—', rc ? String(rc[k]) : '')}${[0, 1, 2, 3].map(n => opt(String(n), String(n), rc ? String(rc[k]) : '')).join('')}</select>`;
-  const locs = [...new Set([...A.streetLocs(), ...locCanon().values()])].sort((a, b) => a.localeCompare(b, 'ro'));
+  const locs = [...new Set([...A.streetLocs(), ...locCanon().values()])].sort((a, b) => a === 'Timișoara' ? -1 : b === 'Timișoara' ? 1 : a.localeCompare(b, 'ro'));
   if (s.localitate && !locs.includes(s.localitate)) locs.push(s.localitate);
   const pa = parseAddr(s.adresa, s.localitate);
   let picked = pa.s, manual = !pa.s && !!s.adresa, auto = isNew;
@@ -313,9 +334,14 @@ function openForm(h, ll) {
   // cea mai apropiată stradă de pin
   const nearUpd = async p => {
     await A.streetsReady; await loadGeo();
-    const r = nearestStreet(p); if (!r) { near.hidden = true; return; }
-    const dm = Math.round(r.d);
-    if (auto && !manual && (r.exact ? dm < 150 : dm < 400)) { pick(r.s); near.hidden = true; return; }
+    const r = nearestStreet(p), dm = r ? Math.round(r.d) : Infinity;
+    if (r && auto && !manual && (r.exact ? dm < 150 : dm < 400)) { pick(r.s); near.hidden = true; return; }
+    // fără stradă cu nume aproape (ex. sat fără străzi în OSM): localitatea cea mai apropiată
+    if (auto && !manual && !picked && A.nearestLoc) {
+      const nl = A.nearestLoc(p);
+      if (nl && nl.km < ({ city: 10, town: 6 }[nl.l.tip] || 4) && [...f.localitate.options].some(o => o.value === nl.l.n)) f.localitate.value = nl.l.n;
+    }
+    if (!r || dm > 500) { near.hidden = true; return; } // nicio stradă cu nume la mai puțin de 500 m: nu sugerăm
     if (picked && picked.i === r.s.i) { near.hidden = true; return; }
     near.innerHTML = `Cea mai apropiată stradă de pin: <b>${esc(r.s.n)}</b>, ${esc(r.s.l)} (${dm} m) <button type="button" class="lnk">Folosește</button>`;
     near.hidden = false; near.querySelector('button').onclick = () => { pick(r.s); near.hidden = true; };
