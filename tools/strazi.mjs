@@ -1,6 +1,8 @@
 // HydroTM — index de străzi din OpenStreetMap pentru zona hărții (Timișoara + localitățile din jur).
-// Rulează pe GitHub Actions (workflow „Index străzi”): node tools/strazi.mjs  → strazi.json + strazi-geo.json
-// Test local fără rețea: OVERPASS_FILE=raspuns.json node tools/strazi.mjs
+// Cu rețea (Overpass): node tools/strazi.mjs  → strazi.json + strazi-geo.json
+// Fără Overpass, din extrasul Geofabrik (romania-latest.osm.pbf):
+//   pip install osmium shapely; python3 tools/osm2overpass.py romania.osm.pbf raspuns.json
+//   OVERPASS_FILE=raspuns.json node tools/strazi.mjs
 import fs from 'node:fs';
 
 const BBOX = [45.58, 20.95, 45.90, 21.52]; // sud, vest, nord, est (aceleași limite ca harta)
