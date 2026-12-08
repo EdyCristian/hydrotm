@@ -30,8 +30,8 @@ function hist(e) { e.t = Date.now(); HIST.push(e); }
 function commit() { DIRTY++; A.setData(W); save(); updBar(); }
 
 // ---------- câmpuri, diferențe ----------
-const FL = { tip: 'tip', localitate: 'localitate', adresa: 'adresă', stare: 'stare', racord: 'racord', acces: 'acces autospecială', aprox: 'locație aproximativă', obs: 'observații', poze: 'poze' };
-const fv = (f, v, s) => f === 'racord' ? racFmt(racParse(v)) : f === 'stare' ? (LBL[v] || v || '').toLowerCase() : f === 'tip' ? (TIPURI[v] || TIPURI.h).l : f === 'aprox' ? (v ? 'da' : 'nu') : f === 'acces' ? (v === true ? 'da' : v === false ? 'nu' : '—') : f === 'poze' ? (v || []).join(', ') : str(v);
+const FL = { tip: 'tip', localitate: 'localitate', adresa: 'adresă', stare: 'stare', racord: 'racord', acces: 'acces autospecială', aprox: 'locație aproximativă', obs: 'observații', poze: 'poze', verif: 'ultima verificare' };
+const fv = (f, v, s) => f === 'racord' ? racFmt(racParse(v)) : f === 'stare' ? (LBL[v] || v || '').toLowerCase() : f === 'tip' ? (TIPURI[v] || TIPURI.h).l : f === 'aprox' ? (v ? 'da' : 'nu') : f === 'acces' ? (v === true ? 'da' : v === false ? 'nu' : '—') : f === 'poze' ? (v || []).join(', ') : f === 'verif' ? (v ? A.fmtDate(v) : '') : str(v);
 const dist = (a, b) => { const R = 6371000, r = Math.PI / 180, x = (b.lng - a.lng) * r * Math.cos((a.lat + b.lat) / 2 * r), y = (b.lat - a.lat) * r; return Math.sqrt(x * x + y * y) * R; };
 function diff(a, b) {
   const ch = [];
@@ -272,7 +272,7 @@ async function dropPhoto(n) { if (!FIDX[n]) return; delete FIDX[n]; const u = FU
 // ---------- formular adăugare / editare ----------
 function openForm(h, ll) {
   const isNew = !h;
-  const s = h ? clone(h) : { id: '', localitate: lastLoc, adresa: '', lat: +ll.lat.toFixed(6), lng: +ll.lng.toFixed(6), tip: 'h-sub', racord: '', stare: 'neverificat', aprox: false, acces: null, obs: '', poze: [] };
+  const s = h ? clone(h) : { id: '', localitate: lastLoc, adresa: '', lat: +ll.lat.toFixed(6), lng: +ll.lng.toFixed(6), tip: 'h-sub', racord: '', stare: 'neverificat', aprox: false, acces: null, obs: '', poze: [], verif: '' };
   const opt = (v, l, cur) => `<option value="${esc(v)}"${String(cur) === String(v) ? ' selected' : ''}>${esc(l)}</option>`;
   const rc = racParse(s.racord), racSel = k => `<select name="rac${k}">${opt('', '—', rc ? String(rc[k]) : '')}${[0, 1, 2, 3].map(n => opt(String(n), String(n), rc ? String(rc[k]) : '')).join('')}</select>`;
   const locs = [...new Set([...A.streetLocs(), ...locCanon().values()])].sort((a, b) => a === 'Timișoara' ? -1 : b === 'Timișoara' ? 1 : a.localeCompare(b, 'ro'));
@@ -304,6 +304,7 @@ function openForm(h, ll) {
     <div class="ll"><label>Latitudine<input name="lat" inputmode="decimal" value="${s.lat}"></label><label>Longitudine<input name="lng" inputmode="decimal" value="${s.lng}"></label></div>
     <p class="hint">Trage pinul roșu de pe hartă pentru poziția exactă sau <button type="button" class="lnk" data-pick>alege alt loc pe hartă</button>.</p>
     <label>Observații<textarea name="obs" rows="2">${esc(s.obs)}</textarea></label>
+    <div class="ll"><label>Data ultimei verificări<input type="date" name="verif" value="${esc(s.verif || '')}"></label><p class="hint" style="align-self:end">Apare jos în fișă, cu gri. <button type="button" class="lnk" data-azi>Azi</button></p></div>
     <div class="ferr fm" role="alert"></div>
     <div class="adm-row"><button class="abtn pri" type="submit">Salvează</button><button class="abtn" type="button" data-x>Anulează</button></div>
   </form>`);
@@ -311,6 +312,7 @@ function openForm(h, ll) {
   const f = sheet.querySelector('#af'), err = f.querySelector('.fm'), sug = f.querySelector('.sug'), near = f.querySelector('.near'), man = f.querySelector('.man');
   const tipSync = () => { const H = !!(TIPURI[f.tip.value] || TIPURI.h).h; f.querySelector('[data-h]').hidden = !H; f.querySelector('[data-s]').hidden = H; };
   f.tip.onchange = tipSync; tipSync();
+  f.querySelector('[data-azi]').onclick = () => { f.verif.value = today(); };
   // stradă cu sugestii
   const pick = st => {
     picked = st; manual = false; man.hidden = true; sug.hidden = true;
@@ -396,7 +398,7 @@ function openForm(h, ll) {
     const n = Object.assign({}, s, {
       tip, localitate: loc, adresa, stare: f.stare.value,
       racord: H ? racForm(f) : '', acces: H ? null : (f.acces.value === 'da' ? true : f.acces.value === 'nu' ? false : null),
-      aprox: f.aprox.checked, obs: str(f.obs.value), lat: +p.lat.toFixed(6), lng: +p.lng.toFixed(6)
+      aprox: f.aprox.checked, obs: str(f.obs.value), verif: normDate(f.verif.value) || '', lat: +p.lat.toFixed(6), lng: +p.lng.toFixed(6)
     });
     if (isNew) n.id = genId(loc, W.surse);
     // fotografii: nume după ID (TM-0001.jpg, TM-0001-2.jpg, TM-0001-3.jpg)
@@ -519,13 +521,18 @@ function download(name, data, type) {
 }
 const TIP_X = { 'h-sub': 'Hidrant subteran', 'h-sup': 'Hidrant suprateran', h: 'Hidrant', nat: 'Sursă naturală', rez: 'Rezervor/bazin', put: 'Puț/fântână' };
 function exportExcel() {
-  const rows = [['ID', 'Localitate', 'Adresă', 'Latitudine', 'Longitudine', 'Tip', 'Racord A', 'Racord B', 'Racord C', 'Stare', 'Locație aproximativă', 'Acces autospecială', 'Observații', 'Poze']];
+  const rows = [['ID', 'Localitate', 'Adresă', 'Latitudine', 'Longitudine', 'Tip', 'Racord A', 'Racord B', 'Racord C', 'Stare', 'Locație aproximativă', 'Acces autospecială', 'Observații', 'Poze', 'Data ultimei verificări']];
   for (const s of [...W.surse].sort((a, b) => a.id.localeCompare(b.id, 'ro', { numeric: true }))) {
     const rc = isH(s) ? racParse(s.racord) : null;
-    rows.push([s.id, s.localitate, s.adresa, s.lat, s.lng, TIP_X[s.tip] || 'Hidrant', rc ? rc.A : '', rc ? rc.B : '', rc ? rc.C : '', (LBL[s.stare] || 'Neverificat').toLowerCase(), s.aprox ? 'da' : '', isH(s) ? '' : (s.acces === true ? 'da' : s.acces === false ? 'nu' : ''), s.obs || '', (s.poze || []).join(', ')]);
+    rows.push([s.id, s.localitate, s.adresa, s.lat, s.lng, TIP_X[s.tip] || 'Hidrant', rc ? rc.A : '', rc ? rc.B : '', rc ? rc.C : '', (LBL[s.stare] || 'Neverificat').toLowerCase(), s.aprox ? 'da' : '', isH(s) ? '' : (s.acces === true ? 'da' : s.acces === false ? 'nu' : ''), s.obs || '', (s.poze || []).join(', '), s.verif || '']);
   }
   const ws = XLSX.utils.aoa_to_sheet(rows);
-  ws['!cols'] = [10, 14, 34, 11, 11, 18, 9, 9, 9, 12, 10, 10, 40, 20].map(w => ({ wch: w }));
+  // data verificării ca dată Excel (ZZ.LL.AAAA), ca să se poată sorta și filtra
+  for (let i = 1; i < rows.length; i++) {
+    const v = rows[i][14], m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ''), c = ws[XLSX.utils.encode_cell({ r: i, c: 14 })];
+    if (m && c) { c.t = 'n'; c.v = Date.UTC(+m[1], +m[2] - 1, +m[3]) / 864e5 + 25569; c.z = 'dd.mm.yyyy'; delete c.w; }
+  }
+  ws['!cols'] = [10, 14, 34, 11, 11, 18, 9, 9, 9, 12, 10, 10, 40, 20, 14].map(w => ({ wch: w }));
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Surse de apă');
   XLSX.writeFile(wb, 'HydroTM-surse-' + today() + '.xlsx');
 }
@@ -631,11 +638,12 @@ const COLS = [
   ['coord', h => /^(coordonate|coord|gps|pozitie|pozitia)/.test(h)],
   ['tip', h => /^(tip|tipul|tip hidrant|tip sursa|tipul sursei|categorie|tip sursa de apa|sursa)$/.test(h)],
   ['stare', h => /^(stare|starea|status|stare tehnica|starea tehnica|functional|functionare)$/.test(h)],
+  ['verif', h => /verific/.test(h) && /(data|ultim)/.test(h)],
   ['obs', h => /^(obs|observatii|observatie|mentiuni|note|detalii)/.test(h)],
   ['poze', h => /^(poze|poza|foto|fotografi|imagin)/.test(h)],
   ['adresa', h => /^(adresa|strada|amplasament|locatie|locatia|loc amplasare)/.test(h)]
 ];
-const HN = { id: 'ID', localitate: 'Localitate', adresa: 'Adresă', lat: 'Latitudine', lng: 'Longitudine', coord: 'Coordonate', tip: 'Tip', racord: 'Racord', racA: 'Racord A', racB: 'Racord B', racC: 'Racord C', stare: 'Stare', aprox: 'Locație aproximativă', acces: 'Acces autospecială', obs: 'Observații', poze: 'Poze' };
+const HN = { id: 'ID', localitate: 'Localitate', adresa: 'Adresă', lat: 'Latitudine', lng: 'Longitudine', coord: 'Coordonate', tip: 'Tip', racord: 'Racord', racA: 'Racord A', racB: 'Racord B', racC: 'Racord C', stare: 'Stare', aprox: 'Locație aproximativă', acces: 'Acces autospecială', obs: 'Observații', poze: 'Poze', verif: 'Data ultimei verificări' };
 const hnorm = h => norm(h).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 
 function normTip(v) {
@@ -662,6 +670,22 @@ function normBool(v) {
   return null;
 }
 const normRacord = v => racFmt(racParse(v));
+// data verificării: dată Excel (număr), „08.12.2026”, „8/12/2026”, „2026-12-08” → „2026-12-08”
+function normDate(v) {
+  if (v instanceof Date && !isNaN(v)) return v.toISOString().slice(0, 10);
+  if (typeof v === 'number') {
+    if (!(v > 36000 && v < 73000)) return null;                       // ~1998–2099
+    return new Date(Math.round((v - 25569) * 864e5)).toISOString().slice(0, 10);
+  }
+  const t = str(v); if (!t) return null;
+  let m = /^(\d{4})[-./](\d{1,2})[-./](\d{1,2})/.exec(t), y, mo, d;
+  if (m) [y, mo, d] = [+m[1], +m[2], +m[3]];
+  else if ((m = /^(\d{1,2})[-./ ](\d{1,2})[-./ ](\d{2}|\d{4})$/.exec(t))) [d, mo, y] = [+m[1], +m[2], m[3].length === 2 ? 2000 + +m[3] : +m[3]];
+  else return null;
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d || y < 1998 || y > 2099) return null;
+  return dt.toISOString().slice(0, 10);
+}
 const racNum = v => { if (typeof v === 'number') return isFinite(v) ? Math.max(0, Math.round(v)) : null; const t = str(v); if (!t) return null; if (/^\d+$/.test(t)) return +t; return /^(x|da|✓)$/i.test(t) ? 1 : /^(nu|-|—)$/i.test(t) ? 0 : null; };
 
 // coordonate: zecimale, grade-minute-secunde, Stereo 70
@@ -777,6 +801,7 @@ function analyze(o) {
       const ac = normBool(g(row, 'acces')); if (ac != null) f.acces = ac;
       const ob = str(g(row, 'obs')); if (ob) f.obs = ob;
       const pz = str(g(row, 'poze')); if (pz) f.poze = pz.split(/[,;\n]+/).map(str).filter(Boolean);
+      const vd = g(row, 'verif'); if (str(vd)) { const d = normDate(vd); if (d) f.verif = d; else W2(`data verificării nerecunoscută „${str(vd)}” (scrieți ZZ.LL.AAAA)`); }
       // coordonate
       let ll = null, hasC = false;
       if (M.lat != null || M.lng != null) {
@@ -803,7 +828,7 @@ function analyze(o) {
         const ch = diff(old, n);
         if (ch.length) r.upd.push({ n, ch }); else r.same++;
       } else {
-        const n = Object.assign({ id, localitate: 'Timișoara', adresa: '', tip: 'h', racord: '', stare: 'neverificat', aprox: false, acces: null, obs: '', poze: [] }, f);
+        const n = Object.assign({ id, localitate: 'Timișoara', adresa: '', tip: 'h', racord: '', stare: 'neverificat', aprox: false, acces: null, obs: '', poze: [], verif: '' }, f);
         if (!f.localitate) W2('fără localitate, considerat Timișoara');
         if (!isH(n)) n.racord = ''; else n.acces = null;
         if (!id) { n.id = genId(n.localitate, base, [...reserved, ...added.map(x => x.id)]); r.gen.push({ ws: fs.ws, idCol, hdrRow, row0, id: n.id }); }

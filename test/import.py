@@ -1,7 +1,8 @@
 # Test: import în formatul real (foile D1 și D2, Racord A/B/C), fișa, formularul și exportul cu racorduri.
 # Opțional (Excelurile reale nu se urcă în depozit):
 #   HYDROTM_XLSX=/cale/HydroTM-hidranti-Timis-2026.xlsx — Excelul unic (D1, D2 + foile județului);
-#   HYDROTM_XLSX_TM=/cale/HydroTM-hidranti-2026.xlsx — Excelul vechi D1/D2 (= datele deja publicate), ca să se simuleze importul peste ele.
+#   HYDROTM_XLSX_TM=/cale/HydroTM-hidranti-2026.xlsx — Excelul vechi D1/D2 (datele publicate pe 07.12), ca să se simuleze importul peste ele;
+#   HYDROTM_XLSX_PREV=/cale/Excelul-unic-anterior.xlsx — în loc de TM: Excelul unic deja publicat (ex. fără data verificării).
 import subprocess, sys, time, os
 from playwright.sync_api import sync_playwright
 D=os.path.dirname(os.path.abspath(__file__)); DIST=D+'/../dist'; OUT=D+'/shots'; os.makedirs(OUT,exist_ok=True)
@@ -69,18 +70,32 @@ try:
     ok(stats(pg)==[0,0,9,0],f'reimport export: fără schimbări {stats(pg)}')
     pg.click('.rep [data-x]')
     # Excelul real (dacă e dat)
-    real=os.environ.get('HYDROTM_XLSX'); tm=os.environ.get('HYDROTM_XLSX_TM')
+    real=os.environ.get('HYDROTM_XLSX'); tm=os.environ.get('HYDROTM_XLSX_TM'); prev=os.environ.get('HYDROTM_XLSX_PREV')
     if real and os.path.exists(real):
         import collections
         JUD=['Lugoj','Buziaș','Deta','Făget','Sânnicolau Mare']
-        if tm and os.path.exists(tm):
+        VER=any(c.value=='Data ultimei verificări' for c in openpyxl.load_workbook(real,read_only=True)['D1'][1])
+        if prev and os.path.exists(prev):
+            # starea publicată: Excelul unic anterior (1507 surse)
+            imp(pg,prev); pg.check('#impClr'); pg.wait_for_timeout(2500); st=stats(pg)
+            ok(st[0]==1507,f'Excel unic anterior: 1507 surse ({st})'); pg.click('.sheet [data-ok]'); pg.wait_for_timeout(2000)
+            pg.evaluate('document.querySelectorAll(".sheet [data-x]").forEach(b=>b.click())')
+            imp(pg,real); pg.uncheck('#impClr'); pg.wait_for_timeout(2500)
+            t=pg.inner_text('.sheet'); st=stats(pg); print('   Excel unic peste cel publicat:',st)
+            exp=[0,1507,0,36] if VER else [0,0,1507,36]
+            ok(st==exp,f'Excel unic peste cel publicat: {exp} ({st})')
+            if VER:
+                tx=pg.text_content('.sheet'); upd=[l for l in tx.split('\n') if 'ultima verificare' in l]
+                ok('ultima verificare — → 08.12.2026' in tx and tx.count('→')==tx.count('ultima verificare — → 08.12.2026'),'singura schimbare: ultima verificare — → 08.12.2026')
+        elif tm and os.path.exists(tm):
             # starea de acum din aplicație: doar D1 + D2 (495 de surse)
             imp(pg,tm); pg.check('#impClr'); pg.wait_for_timeout(1500); st=stats(pg)
             ok(st[0]==495 and st[3]==2,f'Excel vechi D1/D2: 495 surse ({st})'); pg.click('.sheet [data-ok]'); pg.wait_for_timeout(1500)
             pg.evaluate('document.querySelectorAll(".sheet [data-x]").forEach(b=>b.click())')
             imp(pg,real); pg.uncheck('#impClr'); pg.wait_for_timeout(2500)
             t=pg.inner_text('.sheet'); st=stats(pg); print('   Excel unic peste D1/D2:',st); pg.screenshot(path=OUT+'/43-import-excel-unic.png',full_page=True)
-            ok(st==[1012,0,495,36],f'Excel unic peste datele publicate: 1012 noi, 0 actualizate, 495 neschimbate, 36 fără coordonate ({st})')
+            exp=[1012,495,0,36] if VER else [1012,0,495,36]
+            ok(st==exp,f'Excel unic peste D1/D2: {exp} ({st})')
         else:
             imp(pg,real); pg.check('#impClr'); pg.wait_for_timeout(2500)
             t=pg.inner_text('.sheet'); st=stats(pg); print('   Excel unic:',st); pg.screenshot(path=OUT+'/43-import-excel-unic.png',full_page=True)
@@ -90,6 +105,7 @@ try:
         pg.click('.sheet [data-ok]'); pg.wait_for_timeout(2500)
         S=pg.evaluate('HydroTM.getData().surse'); print('   racord:',collections.Counter(s['racord'] for s in S).most_common(6)); print('   aprox:',sum(1 for s in S if s['aprox']))
         T=[s for s in S if s['id'].startswith(('TM-','GIR-'))]
+        if VER: ok(all(s.get('verif')=='2026-12-08' for s in S),'toate cele 1507 surse au data verificării 08.12.2026')
         ok(len(S)==1507 and len(T)==495 and sum(1 for s in T if s['localitate']=='Giroc')==21,f'1507 surse, din care 495 D1/D2 (21 în Giroc)')
         ok(collections.Counter(s['racord'] for s in T)['2×B + 1×A']==147 and sum(1 for s in T if s['racord']=='')==12,'D1/D2: racorduri neschimbate (147 × „2×B + 1×A”, 12 necunoscute)')
         sb=sorted(s['id'] for s in S if s['localitate']=='Sârbova'); print('   Sârbova:',sb)

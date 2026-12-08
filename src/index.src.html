@@ -87,6 +87,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;margin:14px 0 0;font
 dt{color:var(--muted)}dd{margin:0;font-weight:600}
 .obs{margin-top:12px;padding:10px 12px;background:var(--soft);border-radius:10px;font-size:15px}
 .obs b{display:block;font-size:13px;color:var(--muted);font-weight:600;margin-bottom:2px}
+.verif{margin:16px 0 2px;font-size:13px;color:var(--muted)}
 .photo{margin-top:12px;border-radius:12px;overflow:hidden;background:var(--soft);aspect-ratio:4/3;display:grid;place-items:center;color:var(--muted);font-size:14px}
 .photo svg,.photo img{width:100%;height:100%;object-fit:cover}
 .nav{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
@@ -359,6 +360,7 @@ function openSheet(h){
   <dl>${rows}<dt>Coordonate</dt><dd>${esc(h.lat.toFixed(5))}, ${esc(h.lng.toFixed(5))}</dd></dl>
   ${h.obs?`<div class="obs"><b>Observații</b>${esc(h.obs)}</div>`:''}
   ${photoBox(h)}
+  ${h.verif?`<p class="verif">Ultima verificare: ${esc(fmtDate(h.verif))}</p>`:''}
 `;
   A.fillPhotos(sheet);
   sheet.classList.add('open');sheet.scrollTop=0;
