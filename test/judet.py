@@ -41,6 +41,7 @@ try:
     r = srch('hodos'); print('   hodos:', r[:4])
     ok(any(x.startswith('Hodoș (Darova) | sat') for x in r) and any(x.startswith('Hodoș (Brestovăț) | sat') for x in r), 'localitățile cu același nume se deosebesc prin comună')
     r = srch('bacova'); ok(r and 'Bacova' in r[0] and 'comuna Buziaș' in r[0], 'sat fără străzi în OSM (Bacova) se găsește')
+    r = srch('sarbova'); ok(r and r[0].startswith('Sârbova') and 'comuna Racovița' in r[0], 'Sârbova (lipsește din OSM, adăugată manual) se găsește: ' + (r[0] if r else '—'))
     r = srch('carei'); ok(any('Strada Carei' in x for x in r), 'căutarea de străzi merge în continuare')
     # lista de localități la căutarea goală
     pg.fill('#q', ''); pg.click('#clr') if pg.is_visible('#clr') else None; pg.focus('#q'); pg.wait_for_timeout(300)
@@ -63,6 +64,7 @@ try:
     P = dict(pf)
     ok(P['Timișoara'] == 'TM' and P['Giroc'] == 'GIR' and P['Lugoj'] == 'LUG' and P['Lugojel'] == 'LGJ' and P['Moșnița Nouă'] == 'MOS' and P['Moșnița Veche'] == 'MOV' and P['Dumbrăvița'] == 'DUM',
        'prefixe: TM, GIR, DUM neschimbate; Lugoj LUG / Lugojel LGJ; Moșnița Nouă MOS / Veche MOV')
+    ok(P.get('Sârbova') == 'SRB' and P.get('Saravale') == 'SAR', 'Sârbova (adăugată manual, lipsește din OSM) există, cu prefixul SRB (Saravale păstrează SAR)')
     pg.evaluate('HydroTM.map.jumpTo({center:[21.5530,45.6668],zoom:16})'); pg.wait_for_timeout(700)
     c = pg.evaluate('(()=>{const p=HydroTM.map.project([21.5530,45.6668]);return [p.x,p.y]})()')
     pt = pg.evaluate(FREE, c); pg.click('.abar [data-a=add]'); pg.mouse.click(pt[0], pt[1]); pg.wait_for_timeout(1200)
@@ -70,7 +72,7 @@ try:
     ok(loc == 'Bacova', 'punct nou în Bacova (fără străzi în OSM) → localitatea Bacova aleasă automat')
     ok(pg.is_hidden('#af .near') if pg.locator('#af .near').count() else True, 'fără sugestie de stradă aflată la kilometri distanță')
     opts = pg.evaluate("[...document.querySelectorAll('#af [name=localitate] option')].map(o=>o.value)")
-    ok(opts[0] == 'Timișoara' and len(opts) >= 322, f'lista de localități din formular: {len(opts)}, Timișoara prima')
+    ok(opts[0] == 'Timișoara' and len(opts) >= 323 and 'Sârbova' in opts, f'lista de localități din formular: {len(opts)}, Timișoara prima')
     pg.screenshot(path=OUT + '/31-bacova.png')
     ok(not pe, 'fără erori JS (admin): ' + str(pe[:2]))
     b.close()

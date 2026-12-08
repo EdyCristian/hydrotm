@@ -52,6 +52,16 @@ for (const e of j.elements) {
   else if (e.type === 'way' && e.geometry) g.ways.push(e);
   else if (e.type === 'node' && e.tags && (e.tags['name:ro'] || e.tags.name)) g.places.push({ name: (e.tags['name:ro'] || e.tags.name).trim(), uat: g.name, p: [r5(e.lon), r5(e.lat)], tip: e.tags.place, town: /^(city|town)$/.test(e.tags.place) });
 }
+// sate care lipsesc din OSM (nu există ca place=village), adăugate manual
+const EXTRA = [
+  // comuna Racovița; poziția = centrul celor 8 hidranți din situația Buziaș, satul apare acolo pe Google Maps (08.12.2026)
+  { name: 'Sârbova', uat: 'Racovița', lat: 45.7011, lng: 21.5586, tip: 'village' },
+];
+for (const x of EXTRA) {
+  const G = groups.find(G => G.name === x.uat);
+  if (!G) { console.warn('UAT negăsit pentru', x.name, x.uat); continue; }
+  if (!G.places.some(p => p.name === x.name)) G.places.push({ name: x.name, uat: x.uat, p: [r5(x.lng), r5(x.lat)], tip: x.tip, town: false });
+}
 // nume de localitate repetate în județ (ex. Hodoș, Pădureni): reședința de comună păstrează numele,
 // celelalte primesc UAT-ul în paranteză: „Hodoș (Darova)”
 const cnt0 = {}; for (const G of groups) for (const p of G.places) cnt0[p.name] = (cnt0[p.name] || 0) + 1;

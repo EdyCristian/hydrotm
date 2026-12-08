@@ -1,5 +1,7 @@
 # Test: import în formatul real (foile D1 și D2, Racord A/B/C), fișa, formularul și exportul cu racorduri.
-# Opțional: HYDROTM_XLSX=/cale/HydroTM-hidranti-2026.xlsx verifică și Excelul real (nu se urcă în depozit).
+# Opțional (Excelurile reale nu se urcă în depozit):
+#   HYDROTM_XLSX=/cale/HydroTM-hidranti-Timis-2026.xlsx — Excelul unic (D1, D2 + foile județului);
+#   HYDROTM_XLSX_TM=/cale/HydroTM-hidranti-2026.xlsx — Excelul vechi D1/D2 (= datele deja publicate), ca să se simuleze importul peste ele.
 import subprocess, sys, time, os
 from playwright.sync_api import sync_playwright
 D=os.path.dirname(os.path.abspath(__file__)); DIST=D+'/../dist'; OUT=D+'/shots'; os.makedirs(OUT,exist_ok=True)
@@ -67,17 +69,48 @@ try:
     ok(stats(pg)==[0,0,9,0],f'reimport export: fără schimbări {stats(pg)}')
     pg.click('.rep [data-x]')
     # Excelul real (dacă e dat)
-    real=os.environ.get('HYDROTM_XLSX')
+    real=os.environ.get('HYDROTM_XLSX'); tm=os.environ.get('HYDROTM_XLSX_TM')
     if real and os.path.exists(real):
-        imp(pg,real); pg.check('#impClr'); pg.wait_for_timeout(1500)
-        t=pg.inner_text('.sheet'); st=stats(pg); print('   real:',st); pg.screenshot(path=OUT+'/43-import-excel-real.png',full_page=True)
-        ok(st[0]==495 and st[3]==2,f'Excel real: 495 surse noi, 2 rânduri fără coordonate ({st})')
-        ok('„D1” (159)' in t and '„D2” (336)' in t and 'Foi neimportate: Legendă, Hidranți apropiați, De verificat, Negăsite (excluse), D2 străzi fără hidranți' in t,'Excel real: D1 + D2 importate, foile de lucru ignorate')
-        pg.click('.sheet [data-ok]'); pg.wait_for_timeout(1500)
-        S=pg.evaluate('HydroTM.getData().surse'); import collections
-        print('   racord:',collections.Counter(s['racord'] for s in S).most_common()); print('   stare:',collections.Counter(s['stare'] for s in S)); print('   aprox:',sum(1 for s in S if s['aprox']))
-        ok(len(S)==495 and sum(1 for s in S if s['localitate']=='Giroc')==21,'Excel real: 495 surse, 21 în Giroc')
-        ok(collections.Counter(s['racord'] for s in S)['2×B + 1×A']==147 and sum(1 for s in S if s['racord']=='')==12,'Excel real: racorduri corecte (147 × „2×B + 1×A”, 12 necunoscute)')
+        import collections
+        JUD=['Lugoj','Buziaș','Deta','Făget','Sânnicolau Mare']
+        if tm and os.path.exists(tm):
+            # starea de acum din aplicație: doar D1 + D2 (495 de surse)
+            imp(pg,tm); pg.check('#impClr'); pg.wait_for_timeout(1500); st=stats(pg)
+            ok(st[0]==495 and st[3]==2,f'Excel vechi D1/D2: 495 surse ({st})'); pg.click('.sheet [data-ok]'); pg.wait_for_timeout(1500)
+            pg.evaluate('document.querySelectorAll(".sheet [data-x]").forEach(b=>b.click())')
+            imp(pg,real); pg.uncheck('#impClr'); pg.wait_for_timeout(2500)
+            t=pg.inner_text('.sheet'); st=stats(pg); print('   Excel unic peste D1/D2:',st); pg.screenshot(path=OUT+'/43-import-excel-unic.png',full_page=True)
+            ok(st==[1012,0,495,36],f'Excel unic peste datele publicate: 1012 noi, 0 actualizate, 495 neschimbate, 36 fără coordonate ({st})')
+        else:
+            imp(pg,real); pg.check('#impClr'); pg.wait_for_timeout(2500)
+            t=pg.inner_text('.sheet'); st=stats(pg); print('   Excel unic:',st); pg.screenshot(path=OUT+'/43-import-excel-unic.png',full_page=True)
+            ok(st[0]==1507 and st[3]==36,f'Excel unic: 1507 surse noi, 36 fără coordonate ({st})')
+        ok(all(f'„{f}” ({n})' in t for f,n in [('D1',159),('D2',336),('Lugoj',53),('Buziaș',385),('Deta',151),('Făget',232),('Sânnicolau Mare',191)]),'Excel unic: toate cele 7 foi de date importate')
+        ok('Foi neimportate: Legendă, De verificat, Ce am corectat, Excluse' in t,'foile de lucru ignorate: Legendă, De verificat, Ce am corectat, Excluse')
+        pg.click('.sheet [data-ok]'); pg.wait_for_timeout(2500)
+        S=pg.evaluate('HydroTM.getData().surse'); print('   racord:',collections.Counter(s['racord'] for s in S).most_common(6)); print('   aprox:',sum(1 for s in S if s['aprox']))
+        T=[s for s in S if s['id'].startswith(('TM-','GIR-'))]
+        ok(len(S)==1507 and len(T)==495 and sum(1 for s in T if s['localitate']=='Giroc')==21,f'1507 surse, din care 495 D1/D2 (21 în Giroc)')
+        ok(collections.Counter(s['racord'] for s in T)['2×B + 1×A']==147 and sum(1 for s in T if s['racord']=='')==12,'D1/D2: racorduri neschimbate (147 × „2×B + 1×A”, 12 necunoscute)')
+        sb=sorted(s['id'] for s in S if s['localitate']=='Sârbova'); print('   Sârbova:',sb)
+        ok(len(sb)==8 and all(i.startswith('SRB-') for i in sb),'Sârbova: 8 hidranți, ID-uri SRB-…')
+        ok(len({s['id'] for s in S})==len(S),'ID-uri unice')
+        wr=openpyxl.load_workbook(real); fid={r[0] for f in ['D1','D2']+JUD for r in wr[f].iter_rows(min_row=2,values_only=True) if r[0] and r[3] is not None}
+        if len(fid)==1507: ok(fid=={s['id'] for s in S},'ID-urile din Excelul unic sunt exact cele din aplicație')
+        if pg.locator('.sheet [data-fill]').count():   # Excel fără ID-uri în foile județului → aplicația le generează
+            with pg.expect_download() as dl: pg.click('.sheet [data-fill]')
+            fx=OUT+'/unic-cu-ID.xlsx'; dl.value.save_as(fx)
+            wbx=openpyxl.load_workbook(fx)
+            ok(wbx.sheetnames==['Legendă','D1','D2']+JUD+['De verificat','Ce am corectat','Excluse'],'Excelul completat păstrează toate foile, în ordine')
+            idj=[r[0] for f in JUD for r in wbx[f].iter_rows(min_row=2,values_only=True) if r[3] is not None]
+            ok(len(idj)==1012 and all(idj),'Excelul completat: ID-uri scrise în foile județului')
+            ok(wbx['D1'].cell(2,1).value=='TM-0001' and wbx['D1'].cell(2,18).value,'Excelul completat: D1 neatins (inclusiv linkul Google Maps)')
+        else:                                          # Excel cu ID-urile deja trecute
+            fx=real; ok(len(fid)==1507,'Excelul unic are deja toate ID-urile; nu e nevoie de Excelul completat')
+        pg.evaluate('document.querySelectorAll(".sheet [data-x]").forEach(b=>b.click())')
+        imp(pg,fx); pg.uncheck('#impClr'); pg.wait_for_timeout(2500); st=stats(pg)
+        ok(st==[0,0,1507,36],f'reimportul Excelului completat nu dublează nimic ({st})')
+        pg.evaluate('document.querySelectorAll(".sheet [data-x]").forEach(b=>b.click())')
         pg.screenshot(path=OUT+'/44-harta-real.png')
     print('console:',cons[:5]); ok(not cons,'fără erori de script')
     b.close()

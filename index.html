@@ -248,7 +248,7 @@ return maplibregl$1;
 </script>
 <script>
 {
-const VER='202612072159';
+const VER='202612081658';
 // ---------- raportare erori ----------
 const errBox=m=>{const st=document.getElementById('stamp');if(!st||(st.dataset.e||'').includes(m))return;st.dataset.e=(st.dataset.e||'')+m;st.insertAdjacentHTML('beforeend','<br><b style="color:var(--bad)">Eroare: '+String(m).replace(/[&<>"']/g,'').slice(0,160)+'</b>');};
 window.addEventListener('error',e=>errBox(e.message||'eroare script'));

@@ -62,7 +62,8 @@ const entryTxt = e => e.txt || (e.id + ': ' + chTxt(e.ch || []));
 
 // ---------- ID-uri ----------
 // Prefixe stabilite manual (07.12.2026) pentru localitățile din județul Timiș care ar avea aceleași 3 litere;
-// restul folosesc primele 3 litere (fără diacritice), Timișoara = TM. Toate cele 322 de localități au prefixe distincte.
+// restul folosesc primele 3 litere (fără diacritice), Timișoara = TM. Toate cele 323 de localități au prefixe distincte
+// (Sârbova, adăugată manual 08.12.2026, ar fi avut SAR ca Saravale → SRB).
 const PFX_MAN = new Map(Object.entries({
   'Baloșești': 'BLS', 'Bara': 'BRR', 'Bazoșu Nou': 'BNA', 'Bencecu de Jos': 'BEJ', 'Berecuța': 'BRC', 'Beregsău Mic': 'BEM', 'Berini': 'BRN',
   'Botești': 'BTS', 'Breazova': 'BRZ', 'Breștea': 'BRS', 'Bucovăț (Dumbrava)': 'BUD', 'Bulza': 'BLZ', 'Bunea Mică': 'BUM', 'Buzad': 'BZD',
@@ -77,7 +78,7 @@ const PFX_MAN = new Map(Object.entries({
   'Pădureni (Victor Vlad Delamarina)': 'PDA', 'Păru': 'PAU', 'Remetea Mică': 'RME', 'Remetea-Luncă': 'REL', 'Răchita': 'RCH', 'Sacoșu Mare': 'SAM',
   'Sacoșu Turcesc': 'STU', 'Seceani': 'SCI', 'Sintar': 'SNR', 'Sintești': 'SNT', 'Stamora Română': 'STR', 'Stanciova': 'STN', 'Susani': 'SSN',
   'Sânandrei': 'SNN', 'Sângeorge': 'SNG', 'Sânmartinu Maghiar': 'SMG', 'Sânmartinu Sârbesc': 'SMS', 'Sânmihaiu German': 'SGA',
-  'Sânmihaiu Român': 'SRA', 'Sânpetru Mare': 'SMA', 'Sânpetru Mic': 'SMI', 'Săceni': 'SCN', 'Sălciua Nouă': 'SNA', 'Sărăzani': 'SRZ',
+  'Sânmihaiu Român': 'SRA', 'Sânpetru Mare': 'SMA', 'Sânpetru Mic': 'SMI', 'Săceni': 'SCN', 'Sălciua Nouă': 'SNA', 'Sărăzani': 'SRZ', 'Sârbova': 'SRB',
   'Teremia Mică': 'TME', 'Tomești': 'TMS', 'Topla': 'TPL', 'Topolovățu Mic': 'TMO', 'Valea Lungă Română': 'VRA', 'Vizma': 'VZM', 'Șandra': 'SND',
   'Șanovița': 'SNV', 'Șemlacu Mic': 'SME'
 }).map(([k, v]) => [norm(k), v]));
